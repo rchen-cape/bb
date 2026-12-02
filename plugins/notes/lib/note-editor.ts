@@ -46,6 +46,7 @@ import {
   formattingToolbar,
   frontmatterInText,
   headingLevel,
+  imageDrop,
   livePreview,
   livePreviewTheme,
   minimalChange,
@@ -56,10 +57,12 @@ import {
   slashCommandSource,
   type DocumentFormat,
 } from "./live-preview/index.js";
+import { imageMimeType, previewUrl, resolveNoteImage } from "./note-images.js";
 import { resolveNoteLink } from "./note-links.js";
 import { anchorFor, collectHeadings, tocBlock, updateTocBlock } from "./toc.js";
 import type { NotesSettings } from "./vscode-settings.js";
 import { wikiTagSource, type WikiTagsSource } from "./wiki-completion.js";
+import { pullLinkSource, type PullLinksSource } from "./pr-completion.js";
 
 export interface NoteCodeTheme {
   mode: "light" | "dark";
@@ -88,6 +91,15 @@ export interface NoteEditorOptions {
   config: NoteEditorConfig;
   handlers: NoteEditorHandlers;
   wikiTags: WikiTagsSource;
+  pullLinks: PullLinksSource;
+  images: NoteImages;
+}
+
+export interface NoteImages {
+  /** Serves the notes folder; images in it stay links until this is known. */
+  baseUrl: string | null;
+  store: (file: File) => Promise<string>;
+  onError: (error: unknown, file: File) => void;
 }
 
 export type TocOutcome = "updated" | "no-headings" | "inserted";
@@ -104,6 +116,7 @@ export interface NoteEditor {
   replaceContent: (content: string) => void;
   insertToc: (orderedList: boolean) => TocOutcome;
   scrollToAnchor: (anchor: string) => boolean;
+  setImageBaseUrl: (baseUrl: string | null) => void;
   destroy: () => void;
 }
 
@@ -475,11 +488,29 @@ export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
     ariaLabel: `Note ${path}`,
     lineWrapping: false,
   });
-  const preview = livePreview({ openLink, frontmatter: "collapse" });
+  let imageBaseUrl = options.images.baseUrl;
+  const resolveImage = (src: string): string | null => {
+    const target = resolveNoteImage(path, src);
+    if (target === null) return null;
+    if (target.kind === "url") return target.url;
+    return imageBaseUrl === null ? null : previewUrl(imageBaseUrl, target.path);
+  };
+  const previewFor = () =>
+    livePreview({ openLink, frontmatter: "collapse", resolveImage });
+  const preview = new Compartment();
+  const dropping = imageDrop({
+    accepts: (file) => imageMimeType(file.name) !== null,
+    store: options.images.store,
+    onError: options.images.onError,
+  });
   const toolbar = formattingToolbar();
   const searching = [search({ top: true }), keymap.of(searchKeymap)];
   const completion = autocompletion({
-    override: [slashCommandSource, wikiTagSource(options.wikiTags)],
+    override: [
+      slashCommandSource,
+      wikiTagSource(options.wikiTags),
+      pullLinkSource(options.pullLinks),
+    ],
     icons: false,
   });
   const saveKey = Prec.high(
@@ -521,7 +552,8 @@ export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
   const extensionsFor = (current: NoteEditorConfig): Extension[] => [
     basics,
     wrap.of(current.wordWrap ? EditorView.lineWrapping : []),
-    preview,
+    preview.of(previewFor()),
+    dropping,
     toolbar,
     look.of(
       livePreviewTheme({
@@ -635,6 +667,11 @@ export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
     replaceContent,
     insertToc,
     scrollToAnchor,
+    setImageBaseUrl: (baseUrl) => {
+      if (baseUrl === imageBaseUrl) return;
+      imageBaseUrl = baseUrl;
+      created.dispatch({ effects: preview.reconfigure(previewFor()) });
+    },
     destroy: () => {
       view = null;
       created.destroy();

@@ -135,6 +135,8 @@ Read the installed SDK declarations for the exact current signatures.
 - `PluginMessageDirectiveOpenWorkspaceFile`
 - `PluginMessageDirectiveProps`
 - `ExperimentalCodeFenceRendererProps`
+- `ExperimentalCodeFenceActionsProps`
+- `ExperimentalCodeFenceActionContext`
 - `PluginHomepageSectionRegistration`
 - `PluginSettingsSectionRegistration`
 - `ExperimentalAppOverlayRegistration`
@@ -209,6 +211,7 @@ Read the installed SDK declarations for the exact current signatures.
 - `PluginDiffRendererRegistration`
 - `PluginMessageDirectiveRegistration`
 - `ExperimentalCodeFenceRendererRegistration`
+- `ExperimentalCodeFenceActionRegistration`
 - `ExperimentalCodeFenceStatus`
 - `ThreadChatMessageReference`
 - `PluginTargetedPanelActionOpenOptions`

@@ -1640,6 +1640,32 @@ the rail item and the SDK.
    rather than a separate method.
 7. Add the missing `bb` CLI surface for opening a plugin page in a window.
 
+## Other plugins' pages (`BbNavigate.experimental_toOtherPluginPanel`)
+
+**What it does.** Navigates to a nav panel that another plugin registered,
+by that plugin's id, the panel's `path`, and an optional `subPath` and
+`replace`, in the current window. It returns false without navigating when no
+loaded plugin has a nav panel with that id and path, so a caller can fall back
+(for example, Notes and Wiki open a PR's GitHub page when PR Board is missing).
+It does not check that the target panel understands `subPath`.
+
+**Core callers.** `toPluginPanel` and this API both call
+`navigateToPluginPanel` in `apps/app/src/lib/plugin-panel-navigation.ts`,
+which builds the panel route and pushes or replaces the history entry. This
+API first checks the nav panel registry with `navigateToOtherPluginPanel`.
+`plugin-panel-navigation.test.tsx` runs one contract table against both
+methods.
+
+**Audit before stabilizing.**
+
+1. Decide whether this should be a `pluginId` option on `toPluginPanel`
+   instead of a separate method.
+2. Decide how plugins publish the `subPath` formats other plugins may target,
+   so a link does not break when the owner changes its routes.
+3. Decide whether a target plugin should opt in before others can open its
+   pages, or whether every nav panel is public.
+4. Add the missing `bb` CLI surface for opening a plugin page.
+
 ## Host plugin foundation (`bb.hosts.experimental_client`, `ExperimentalHostClient.experimental_onWorkerExit`, `ExperimentalHostClient.experimental_onSignal`, `ExperimentalHostRpcContext.experimental_retainWorker`, `experimental_defineHostEntry`, `experimental_killProcessesWithCwdUnder`, `experimental_readProcessIdentity`, and `experimental_createHostEntryHarness`)
 
 **Kept experimental (2026-08-22).** signals and watches have no consumer (decide whether to delete them or keep them experimental separately from calls), none of the lifetime/limit numbers has been measured against a plugin other than keep-awake, and the artifact-contract names (`experimental_apiVersion`, `experimental_signals`, the injected context members) are read by the daemon from installed artifacts, so renaming them needs a dual-name window plus a protocol bump.
@@ -3108,6 +3134,48 @@ registrations as `loadPluginApp(...).codeFenceRenderers`, renderable with
    survive the tail-to-settled move in browsers without `moveBefore`.
 5. **Source visibility.** Decide whether BB should offer its own "view
    source" control for claimed fences instead of leaving it to each plugin.
+
+## `app.slots.experimental_codeFenceAction` and `ExperimentalCodeFenceRendererProps.experimental_Actions` (`@get-bb/plugin-sdk/app`)
+
+**What it does.** `app.slots.experimental_codeFenceAction({ id, languages,
+title, icon?, run })` adds a button to closed fences of the given languages
+that a plugin's `experimental_codeFenceRenderer` draws. `id` is unique within
+the plugin; `languages` follows the renderer's rules, without the
+once-per-plugin claim, because any number of plugins may add actions to one
+language. BB renders each button from `title` (tooltip and accessible label)
+and `icon` (resolved like `messageAction` icons, with plugin branding as the
+fallback). Clicking it calls `run({ code, language, index, message })`, with
+`code` final and `index`/`message` equal to the renderer's props. Errors from
+`run`, sync or async, are contained and logged as
+`[plugin:<id>] codeFenceAction "<id>" failed: …`.
+
+The renderer receives the buttons as `experimental_Actions`, a component that
+takes `{ className?, iconClassName? }` and renders one button per action, in
+plugin load order and then registration order. It renders nothing until
+`status` is `"closed"` and nothing when no action claims the language. The
+renderer places it in its own toolbar and passes `className` and
+`iconClassName` to match that toolbar. Fences that BB's own code block draws,
+and fences outside assistant and nested-agent Markdown, do not show these
+buttons.
+
+**Core callers on the same path.** None in core: this is an extension point
+between plugins, not a core action. The built-in `inline-vis` plugin renders
+`experimental_Actions` beside its "Show source" button on
+` ```inline-vis ` pages, which is how the Wiki plugin adds "Add to Wiki". The
+SDK testing harness exposes registrations as
+`loadPluginApp(...).codeFenceActions`.
+
+**Audit before stabilizing.**
+
+1. **BB's own code block.** Decide whether BB's code block and mermaid
+   diagram toolbars should also show actions for unclaimed languages. Plugins
+   that wrap `Original` to add a button (the Wiki's current approach for
+   common languages) could then move to this slot.
+2. **Placement contract.** Confirm that leaving placement to the renderer is
+   enough, or whether BB should render the row when a renderer ignores
+   `experimental_Actions`.
+3. **Context.** Decide whether `run` needs `openPanel` or `composer`, like
+   `messageAction`.
 
 ## `experimental_useSidebarThreads` / `experimental_useSidebarThreadActions` (`@get-bb/plugin-sdk/app`)
 

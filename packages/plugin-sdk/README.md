@@ -63,6 +63,13 @@ on compact viewports and the native mobile shell, in a desktop build that
 cannot open windows, and when the popup is blocked. The harness records the
 call and accepts an `openPluginPanelInWindow` behavior option.
 
+To open another plugin's nav panel, call
+`useBbNavigate().experimental_toOtherPluginPanel({ pluginId, path, subPath })`.
+It returns false without navigating when no loaded plugin has that nav panel,
+so you can fall back to something else. The harness records the call and
+accepts a `toOtherPluginPanel` behavior option; without it every call returns
+false.
+
 A nav panel's `fixedTabs` entries must include the containing nav
 panel's `id` as `panelId`; each entry is also a stable reference to that
 plugin's own tab. Give a targeted tab an `experimental_target.validate` type guard, call

@@ -13,14 +13,20 @@ import { createPortal } from "react-dom";
 import type { Code, Root } from "mdast";
 import type {} from "mdast-util-to-hast";
 import type {
+  ExperimentalCodeFenceActionContext,
+  ExperimentalCodeFenceActionsProps,
   ExperimentalCodeFenceRendererProps,
   ExperimentalCodeFenceStatus,
 } from "@get-bb/plugin-sdk";
 import { visit } from "unist-util-visit";
+import { PluginItemIcon } from "@/components/plugin/PluginIcon.js";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount.js";
 import { PluginThreadPanelNavigationProvider } from "@/components/plugin/plugin-thread-panel-navigation.js";
 import { resolveCodeFenceRendererRegistry } from "@/lib/plugin-slot-resolvers.js";
-import type { PluginCodeFenceRendererSlot } from "@/lib/plugin-slots.js";
+import type {
+  PluginCodeFenceActionSlot,
+  PluginCodeFenceRendererSlot,
+} from "@/lib/plugin-slots.js";
 import type { MarkdownMessageDirectiveOpenThreadPanel } from "./markdown-message-directives.js";
 import {
   closesAnyIndentMarkdownFence,
@@ -61,6 +67,96 @@ export function buildCodeFenceRendererRegistry(
     registry.set(language, resolved.slot);
   }
   return registry;
+}
+
+export type CodeFenceActionRegistry = ReadonlyMap<
+  string,
+  readonly PluginCodeFenceActionSlot[]
+>;
+
+const NO_CODE_FENCE_ACTIONS: readonly PluginCodeFenceActionSlot[] = [];
+export const EMPTY_CODE_FENCE_ACTION_REGISTRY: CodeFenceActionRegistry =
+  new Map();
+
+export function buildCodeFenceActionRegistry(
+  slots: readonly PluginCodeFenceActionSlot[],
+): CodeFenceActionRegistry {
+  const registry = new Map<string, PluginCodeFenceActionSlot[]>();
+  for (const slot of slots) {
+    for (const language of slot.languages) {
+      const actions = registry.get(language);
+      if (actions === undefined) {
+        registry.set(language, [slot]);
+      } else {
+        actions.push(slot);
+      }
+    }
+  }
+  return registry;
+}
+
+export function runCodeFenceAction(
+  slot: PluginCodeFenceActionSlot,
+  context: ExperimentalCodeFenceActionContext,
+): void {
+  const warn = (error: unknown) => {
+    console.warn(
+      `[plugin:${slot.pluginId}] codeFenceAction "${slot.id}" failed: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  };
+  try {
+    const result = slot.run(context);
+    if (result instanceof Promise) {
+      result.catch(warn);
+    }
+  } catch (error) {
+    warn(error);
+  }
+}
+
+interface CodeFenceActionsValue {
+  actions: readonly PluginCodeFenceActionSlot[];
+  context: ExperimentalCodeFenceActionContext | null;
+}
+
+const CodeFenceActionsContext = createContext<CodeFenceActionsValue | null>(
+  null,
+);
+
+const CODE_FENCE_ACTION_CLASS =
+  "inline-flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+
+function CodeFenceActions({
+  className,
+  iconClassName,
+}: ExperimentalCodeFenceActionsProps) {
+  const value = useContext(CodeFenceActionsContext);
+  if (value === null || value.context === null) {
+    return null;
+  }
+  const { actions, context } = value;
+  return (
+    <>
+      {actions.map((slot) => (
+        <button
+          key={`${slot.pluginId}/${slot.id}/${slot.generation}`}
+          type="button"
+          title={slot.title}
+          aria-label={slot.title}
+          className={className ?? CODE_FENCE_ACTION_CLASS}
+          onClick={() => runCodeFenceAction(slot, context)}
+        >
+          <PluginItemIcon
+            pluginId={slot.pluginId}
+            icon={slot.icon ?? null}
+            className={iconClassName ?? "size-3.5"}
+          />
+        </button>
+      ))}
+    </>
+  );
 }
 
 function isClosedCodeFence(node: Code, markdownSource: string): boolean {
@@ -172,6 +268,7 @@ export function useCodeFenceLanguages(): CodeFenceRendererRegistry | null {
 }
 
 interface CodeFenceRendererHostProps {
+  actions: CodeFenceActionRegistry;
   children: ReactNode;
   message: ExperimentalCodeFenceRendererProps["message"];
   openThreadPanel: MarkdownMessageDirectiveOpenThreadPanel | null;
@@ -180,6 +277,7 @@ interface CodeFenceRendererHostProps {
 }
 
 export function CodeFenceRendererHost({
+  actions,
   children,
   message,
   openThreadPanel,
@@ -266,6 +364,7 @@ export function CodeFenceRendererHost({
             <CodeFenceOriginal />
           ) : (
             <CodeFenceMount
+              actions={actions.get(block.language) ?? NO_CODE_FENCE_ACTIONS}
               code={block.code}
               index={index}
               language={block.language}
@@ -296,6 +395,7 @@ export function CodeFenceRendererHost({
 }
 
 interface CodeFenceMountProps {
+  actions: readonly PluginCodeFenceActionSlot[];
   code: string;
   index: number;
   language: string;
@@ -306,6 +406,7 @@ interface CodeFenceMountProps {
 }
 
 const CodeFenceMount = memo(function CodeFenceMount({
+  actions,
   code,
   index,
   language,
@@ -315,15 +416,29 @@ const CodeFenceMount = memo(function CodeFenceMount({
   status,
 }: CodeFenceMountProps) {
   const Component = slot.component;
+  const closed = status === "closed";
+  const actionsValue = useMemo(
+    (): CodeFenceActionsValue => ({
+      actions,
+      context:
+        closed && actions.length > 0
+          ? { code, language, index, message }
+          : null,
+    }),
+    [actions, closed, code, language, index, message],
+  );
   const element = (
-    <Component
-      code={code}
-      language={language}
-      status={status}
-      index={index}
-      message={message}
-      Original={CodeFenceOriginal}
-    />
+    <CodeFenceActionsContext.Provider value={actionsValue}>
+      <Component
+        code={code}
+        language={language}
+        status={status}
+        index={index}
+        message={message}
+        Original={CodeFenceOriginal}
+        experimental_Actions={CodeFenceActions}
+      />
+    </CodeFenceActionsContext.Provider>
   );
   return (
     <PluginSlotMount
@@ -391,20 +506,32 @@ export function CodeFencePlaceholder({
 const CodeFenceRendererRegistryContext =
   createContext<CodeFenceRendererRegistry | null>(null);
 
+const CodeFenceActionRegistryContext = createContext<CodeFenceActionRegistry>(
+  EMPTY_CODE_FENCE_ACTION_REGISTRY,
+);
+
 export function CodeFenceRendererRegistryProvider({
   registry,
+  actions,
   children,
 }: {
   registry: CodeFenceRendererRegistry;
+  actions: CodeFenceActionRegistry;
   children: ReactNode;
 }) {
   return (
     <CodeFenceRendererRegistryContext.Provider value={registry}>
-      {children}
+      <CodeFenceActionRegistryContext.Provider value={actions}>
+        {children}
+      </CodeFenceActionRegistryContext.Provider>
     </CodeFenceRendererRegistryContext.Provider>
   );
 }
 
 export function useCodeFenceRendererRegistry(): CodeFenceRendererRegistry | null {
   return useContext(CodeFenceRendererRegistryContext);
+}
+
+export function useCodeFenceActionRegistry(): CodeFenceActionRegistry {
+  return useContext(CodeFenceActionRegistryContext);
 }

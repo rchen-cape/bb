@@ -54,13 +54,33 @@ function handlers(overrides: Partial<Handlers> = {}): Handlers {
     rename: ({ to }) => ({ path: to }),
     remove: ({ path }) => ({ path }),
     wikiTags: () => ({ status: "off" }),
+    pullLinks: () => ({ pulls: [] }),
+    attachImage: ({ fileName }) => ({
+      path: `assets/${fileName}`,
+      markdown: `![](../assets/${fileName})`,
+    }),
+    imagePreview: () => ({
+      baseUrl: "/api/v1/file-previews/lease",
+      expiresAtMs: Date.now() + 3_600_000,
+    }),
     ...overrides,
   };
 }
 
-function open(rpc: Handlers, subPath = "work/plan.md") {
+function open(
+  rpc: Handlers,
+  subPath = "work/plan.md",
+  navigation: {
+    toOtherPluginPanel?: () => boolean;
+    openUrl?: () => boolean;
+  } = {},
+) {
   if (panel === undefined) throw new Error("Notes registers no panel");
-  return renderSlot<PluginNavPanelProps, Contract>(panel, { subPath }, { rpc });
+  return renderSlot<PluginNavPanelProps, Contract>(
+    panel,
+    { subPath },
+    { rpc, ...navigation },
+  );
 }
 
 async function editorIn(
@@ -199,6 +219,74 @@ describe("Notes panel", () => {
     expect(
       slot.navigateCalls.filter((call) => call.method === "toPluginPanel"),
     ).toHaveLength(1);
+  });
+
+  it("opens a link to a PR Board PR on the board, and other PR links on GitHub", async () => {
+    const board = "https://github.com/acme/app/pull/12";
+    const other = "https://github.com/acme/app/pull/99";
+    const realNow = Date.now.bind(Date);
+    vi.spyOn(Date, "now").mockImplementation(() => realNow() + 60_000);
+    const pullLinks = vi.fn(() => ({
+      pulls: [
+        {
+          repo: "acme/app",
+          number: 12,
+          title: "Fix login",
+          url: board,
+          column: "open",
+          author: "alice",
+          subPath: "pr/acme/app/12",
+        },
+      ],
+    }));
+    const slot = open(
+      handlers({
+        read: ({ path }): ReadResult => ({
+          kind: "text",
+          content: `See [acme/app#12: Fix login](${board}) and [old](${other})\n`,
+          sha256: "sha-read",
+          path,
+        }),
+        pullLinks,
+      }),
+      "work/plan.md",
+      { toOtherPluginPanel: () => true, openUrl: () => true },
+    );
+    const view = await editorIn(slot);
+    await waitFor(() =>
+      expect(view.dom.querySelectorAll(".cm-lp-link")).toHaveLength(2),
+    );
+    const [onBoard, offBoard] = [...view.dom.querySelectorAll(".cm-lp-link")];
+    if (onBoard === undefined || offBoard === undefined) {
+      throw new Error("expected two rendered links");
+    }
+    await waitFor(() => expect(pullLinks).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    try {
+      click(onBoard);
+      expect(slot.navigateCalls).toContainEqual({
+        method: "experimental_toOtherPluginPanel",
+        target: {
+          pluginId: "pr-board",
+          path: "board",
+          subPath: "pr/acme/app/12",
+        },
+      });
+      expect(slot.navigateCalls).not.toContainEqual({
+        method: "openUrl",
+        url: board,
+      });
+
+      click(offBoard);
+      expect(slot.navigateCalls).toContainEqual({
+        method: "openUrl",
+        url: other,
+      });
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("inserts a table of contents from the toolbar", async () => {

@@ -69,7 +69,6 @@ import {
 import { emptyPromptDraftState, isPromptDraftEmpty } from "@bb/client-core";
 import {
   AUTOMATIONS_PLUGIN_ID,
-  getPluginPanelRoutePath,
   getProjectComposeRoutePath,
   getRootComposeRoutePath,
   getThreadRoutePath,
@@ -88,6 +87,10 @@ import { pluginSdkSettingsQueryKey } from "@/hooks/queries/query-keys";
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { normalizeExperimentalFileOpenOptions } from "@/lib/live-file-navigation";
 import { openPluginPanelInWindow } from "@/lib/plugin-panel-window";
+import {
+  navigateToOtherPluginPanel,
+  navigateToPluginPanel,
+} from "@/lib/plugin-panel-navigation";
 import {
   getPluginFixedTabOwnerId,
   useAppFixedTabTarget,
@@ -383,15 +386,13 @@ export function useBbNavigate(): BbNavigate {
   );
   const toPluginPanel = useCallback(
     (path: string, options?: { subPath?: string; replace?: boolean }) => {
-      const route = getPluginPanelRoutePath({
-        pluginId,
-        path,
-        ...(options?.subPath !== undefined ? { subPath: options.subPath } : {}),
-      });
-      void navigate(route, options?.replace ? { replace: true } : undefined);
+      navigateToPluginPanel(navigate, { pluginId, path, ...options });
     },
     [navigate, pluginId],
   );
+  const experimental_toOtherPluginPanel = useCallback<
+    BbNavigate["experimental_toOtherPluginPanel"]
+  >((target) => navigateToOtherPluginPanel(navigate, target), [navigate]);
   const toCompose = useCallback<BbNavigate["toCompose"]>(
     (options) => {
       const replacesAutomationEditRoute =
@@ -480,6 +481,7 @@ export function useBbNavigate(): BbNavigate {
       toThread,
       toProject,
       toPluginPanel,
+      experimental_toOtherPluginPanel,
       toCompose,
       openThreadPanel,
       experimental_openFileExternally,
@@ -492,6 +494,7 @@ export function useBbNavigate(): BbNavigate {
       toThread,
       toProject,
       toPluginPanel,
+      experimental_toOtherPluginPanel,
       toCompose,
       openThreadPanel,
       experimental_openFileExternally,

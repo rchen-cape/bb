@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ExperimentalCodeFenceActionsProps } from "@get-bb/plugin-sdk/app";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 
 let app: Awaited<ReturnType<typeof loadPluginApp>>;
@@ -814,6 +815,17 @@ describe("InlineVisDirective", () => {
 
 describe("InlineVisFence", () => {
   const Original = () => <pre data-testid="original">fence source</pre>;
+  const experimental_Actions = ({
+    className,
+    iconClassName,
+  }: ExperimentalCodeFenceActionsProps) => (
+    <button
+      type="button"
+      aria-label="Add to Wiki"
+      className={className}
+      data-icon-class={iconClassName}
+    />
+  );
 
   function fenceProps(
     overrides: Partial<{
@@ -830,6 +842,7 @@ describe("InlineVisFence", () => {
       index: overrides.index ?? 0,
       message: { ...message, id: overrides.messageId ?? "msg_fence" },
       Original,
+      experimental_Actions,
     };
   }
 
@@ -873,6 +886,18 @@ describe("InlineVisFence", () => {
     expect(slot.getByTestId("original")).toBeTruthy();
     expect(slot.container.querySelector("iframe")).toBeNull();
     expect(slot.queryByRole("status")).toBeNull();
+  });
+
+  it("shows other plugins' fence actions beside the source button, styled like it", async () => {
+    const slot = renderSlot(app.codeFenceRenderers[0]!, fenceProps());
+    const iframe = await findFrame(slot);
+
+    const add = slot.getByRole("button", { name: "Add to Wiki" });
+    const show = slot.getByRole("button", { name: "Show source" });
+    expect(frameBox(iframe).contains(add)).toBe(true);
+    expect(add.nextElementSibling).toBe(show);
+    expect(add.className).toBe(show.className);
+    expect(add.getAttribute("data-icon-class")).toBe("size-3");
   });
 
   it("toggles the fence source below the frame", async () => {

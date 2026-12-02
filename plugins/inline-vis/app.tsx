@@ -678,6 +678,7 @@ function InlineVisFence({
   index,
   message,
   Original,
+  experimental_Actions: Actions,
 }: ExperimentalCodeFenceRendererProps) {
   const [sourceShown, setSourceShown] = useState(false);
 
@@ -702,16 +703,22 @@ function InlineVisFence({
         heightKey={`fence:${message.id}:${index}`}
         requested={null}
         action={
-          <button
-            type="button"
-            aria-pressed={sourceShown}
-            aria-label={sourceLabel}
-            title={sourceLabel}
-            className={FRAME_OPEN_ACTION_CLASS}
-            onClick={() => setSourceShown(!sourceShown)}
-          >
-            <Icon name="Code" aria-hidden className="size-3" />
-          </button>
+          <div className="flex items-center gap-1">
+            <Actions
+              className={FRAME_OPEN_ACTION_CLASS}
+              iconClassName="size-3"
+            />
+            <button
+              type="button"
+              aria-pressed={sourceShown}
+              aria-label={sourceLabel}
+              title={sourceLabel}
+              className={FRAME_OPEN_ACTION_CLASS}
+              onClick={() => setSourceShown(!sourceShown)}
+            >
+              <Icon name="Code" aria-hidden className="size-3" />
+            </button>
+          </div>
         }
       />
       {sourceShown ? <Original /> : null}

@@ -536,6 +536,40 @@ export interface ExperimentalCodeFenceRendererProps {
    * example while `status` is `"streaming"` or when `code` does not parse.
    */
   Original: ComponentType;
+  /**
+   * The `experimental_codeFenceAction` buttons that plugins (this one
+   * included) registered for this fence's language, as a row of icon
+   * buttons. Render it in the component's own toolbar. It renders nothing
+   * until `status` is `"closed"`, and nothing when no action claims the
+   * language. `className` styles each button and `iconClassName` its icon.
+   */
+  experimental_Actions: ComponentType<ExperimentalCodeFenceActionsProps>;
+}
+
+/**
+ * Props of {@link ExperimentalCodeFenceRendererProps.experimental_Actions}.
+ *
+ * @experimental Audit before relying on this as a stable contract.
+ */
+export interface ExperimentalCodeFenceActionsProps {
+  className?: string;
+  iconClassName?: string;
+}
+
+/**
+ * Context handed to an `experimental_codeFenceAction`'s `run`: the closed
+ * fence whose button the user clicked.
+ *
+ * @experimental Audit before relying on this as a stable contract.
+ */
+export interface ExperimentalCodeFenceActionContext {
+  /** The final fence body, without the fence delimiters. */
+  code: string;
+  /** The matched lowercase info-string language. */
+  language: string;
+  /** The same ordinal as {@link ExperimentalCodeFenceRendererProps.index}. */
+  index: number;
+  message: PluginMessageDirectiveMessage;
 }
 
 // ---------------------------------------------------------------------------
@@ -1896,6 +1930,34 @@ export interface ExperimentalCodeFenceRendererRegistration {
 }
 
 /**
+ * A button on closed fenced code blocks of chosen languages that a plugin's
+ * `experimental_codeFenceRenderer` draws in assistant (and nested agent)
+ * message Markdown. BB renders the button from `title` and `icon`; the
+ * renderer places it by rendering its `experimental_Actions` prop. Fences
+ * that BB's own code block draws do not show these buttons.
+ *
+ * Any number of plugins may add actions to one language. They show in plugin
+ * load order, then registration order. Errors from `run` (sync or async) are
+ * contained and logged. Resolved icon names take precedence over plugin
+ * branding; omitted or unknown names fall back to branding.
+ *
+ * @experimental Audit before relying on this as a stable contract.
+ */
+export interface ExperimentalCodeFenceActionRegistration {
+  /** Unique within the plugin; letters, digits, `-`, `_`. */
+  id: string;
+  /**
+   * Lowercase info-string languages, with the same rules as
+   * {@link ExperimentalCodeFenceRendererRegistration.languages}.
+   */
+  languages: readonly string[];
+  /** Tooltip and accessible label of the button. */
+  title: string;
+  icon?: BbIconName;
+  run(context: ExperimentalCodeFenceActionContext): void | Promise<void>;
+}
+
+/**
  * A narrow, stable reference to one rendered chat message — NOT an internal
  * timeline row. `sourceSeqEnd` is the last source event sequence the message
  * covers, the anchor the server accepts for provider-history forks.
@@ -2326,6 +2388,14 @@ export interface PluginAppSlots {
    */
   experimental_codeFenceRenderer(
     registration: ExperimentalCodeFenceRendererRegistration,
+  ): void;
+  /**
+   * Add a button to fenced code blocks that a plugin renderer draws (see
+   * {@link ExperimentalCodeFenceActionRegistration}). Experimental: see
+   * docs/api_to_audit.md.
+   */
+  experimental_codeFenceAction(
+    registration: ExperimentalCodeFenceActionRegistration,
   ): void;
   messageAction(registration: PluginMessageActionRegistration): void;
   /**
@@ -3548,6 +3618,18 @@ export interface BbNavigate {
     path: string,
     options?: { subPath?: string; replace?: boolean },
   ): void;
+  /**
+   * Navigate to another plugin's nav panel by that plugin's id and the
+   * panel's `path`, the same way `toPluginPanel` opens this plugin's own.
+   * Returns false, without navigating, when that plugin has no loaded nav
+   * panel at `path`. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_toOtherPluginPanel(target: {
+    pluginId: string;
+    path: string;
+    subPath?: string;
+    replace?: boolean;
+  }): boolean;
   /**
    * Navigate to the root compose surface (the new-thread screen). Pass
    * `initialPrompt` to seed the composer draft (serialized thread, project,

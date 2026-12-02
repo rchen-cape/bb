@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { statSync } from "node:fs";
@@ -30,12 +31,24 @@ import {
   type WikiTag,
   type WikiTagsResult,
 } from "./lib/wiki-tags.js";
+import { pullLinksResultSchema, readPullLinks } from "./lib/pr-links.js";
+import {
+  MAX_IMAGE_BYTES,
+  NOTE_ASSETS_DIRECTORY,
+  assetFileName,
+  assetHref,
+  imageMarkdown,
+  imageMimeType,
+} from "./lib/note-images.js";
 
 const MAX_EDITABLE_BYTES = 8 * 1024 * 1024;
 
 const MAX_WIKI_TAGS_BYTES = 4 * 1024 * 1024;
 
 const MAX_TREE_ENTRIES = 10_000;
+
+/** The longest lease bb grants, so the panel rarely has to swap image URLs. */
+const IMAGE_PREVIEW_TTL_MS = 60 * 60 * 1000;
 
 /**
  * A VS Code-compatible location, so a user can drop the same
@@ -127,6 +140,25 @@ export const rpcContract = defineRpcContract({
     input: z.object({ knownMtimeMs: z.number().nullable() }).strict(),
     output: wikiTagsResultSchema,
   },
+  pullLinks: {
+    input: z.object({}).strict(),
+    output: pullLinksResultSchema,
+  },
+  attachImage: {
+    input: z
+      .object({
+        notePath: relativePathSchema,
+        fileName: z.string().min(1).max(255),
+        contentBase64: z.string().min(1),
+      })
+      .strict(),
+    output: z.object({ path: z.string(), markdown: z.string() }),
+  },
+  imagePreview: {
+    input: z.null(),
+    /** A short-lived URL that serves files from the notes folder. */
+    output: z.object({ baseUrl: z.string(), expiresAtMs: z.number() }),
+  },
 });
 
 interface FileVersion {
@@ -217,7 +249,7 @@ function requirePositional(parsed: ParsedArgs, label: string): string {
   return value;
 }
 
-const CLI_USAGE = `Usage: bb notes <list|read|write|new|mkdir|move|remove|settings|root>
+const CLI_USAGE = `Usage: bb notes <list|read|write|new|mkdir|move|remove|image|settings|root>
 
   bb notes root                            Print the notes folder
   bb notes settings [--json]               Show the effective editor settings
@@ -228,6 +260,7 @@ const CLI_USAGE = `Usage: bb notes <list|read|write|new|mkdir|move|remove|settin
   bb notes mkdir <path>                    Create a folder
   bb notes move <from> <to>                Rename or move a note or folder
   bb notes remove <path> [--recursive]     Delete a note or folder
+  bb notes image <path> --file <image>     Add an image to the end of a note
 `;
 
 export default async function plugin(bb: BbPluginApi) {
@@ -474,6 +507,50 @@ export default async function plugin(bb: BbPluginApi) {
     };
   }
 
+  /** Saves an image under `assets/` and returns the Markdown that shows it in the note. */
+  async function saveImage(args: {
+    notePath: string;
+    fileName: string;
+    contentBase64: string;
+  }): Promise<{ path: string; markdown: string }> {
+    if (!isMarkdownPath(args.notePath)) {
+      throw new Error("Images can only be added to Markdown notes");
+    }
+    if (imageMimeType(args.fileName) === null) {
+      throw new Error(
+        `${args.fileName} is not an image Notes can show. Use PNG, JPEG, GIF, WebP, AVIF, HEIC, BMP, or TIFF.`,
+      );
+    }
+    const bytes = Buffer.from(args.contentBase64, "base64");
+    if (bytes.byteLength === 0) throw new Error(`${args.fileName} is empty`);
+    if (bytes.byteLength > MAX_IMAGE_BYTES) {
+      throw new Error(
+        `${args.fileName} is ${Math.round(bytes.byteLength / 1_048_576)} MB. Images are limited to ${MAX_IMAGE_BYTES / 1_048_576} MB.`,
+      );
+    }
+    const notesRoot = await rootDirectory();
+    const note = relativeToRoot(
+      notesRoot,
+      resolveWithinRoot(notesRoot, args.notePath),
+    );
+    const assetFile = assetFileName(
+      args.fileName,
+      createHash("sha256").update(bytes).digest("hex"),
+    );
+    const relative = `${NOTE_ASSETS_DIRECTORY}/${assetFile}`;
+    await bb.sdk.files.write({
+      path: resolveWithinRoot(notesRoot, relative),
+      rootPath: notesRoot,
+      content: bytes.toString("base64"),
+      contentEncoding: "base64",
+      createParents: true,
+    });
+    return {
+      path: relative,
+      markdown: imageMarkdown(args.fileName, assetHref(note, assetFile)),
+    };
+  }
+
   bb.rpc.register(rpcContract, {
     async settings() {
       const { settings, overridePath } = await readSettings();
@@ -534,6 +611,18 @@ export default async function plugin(bb: BbPluginApi) {
     },
 
     wikiTags: ({ knownMtimeMs }) => wikiTags(knownMtimeMs),
+
+    pullLinks: async () => ({ pulls: await readPullLinks(bb) }),
+
+    attachImage: (input) => saveImage(input),
+
+    async imagePreview() {
+      const { baseUrl, expiresAtMs } = await bb.sdk.files.createPreview({
+        rootPath: await ensureRoot(),
+        ttlMs: IMAGE_PREVIEW_TTL_MS,
+      });
+      return { baseUrl, expiresAtMs };
+    },
   });
 
   bb.cli.register({
@@ -585,8 +674,13 @@ export default async function plugin(bb: BbPluginApi) {
         summary: "Delete a note or folder",
         usage: "bb notes remove <path> [--recursive]",
       },
+      {
+        name: "image",
+        summary: "Copy an image into assets/ and add it to the end of a note",
+        usage: "bb notes image <path> --file <image>",
+      },
     ],
-    async run(argv: string[], _ctx: PluginCliContext): Promise<PluginCliResult> {
+    async run(argv: string[], ctx: PluginCliContext): Promise<PluginCliResult> {
       try {
         const parsed = parseArgs(argv);
         const command = parsed.command;
@@ -736,6 +830,43 @@ export default async function plugin(bb: BbPluginApi) {
             recursive: parsed.flags.get("recursive") === true,
           });
           return { exitCode: 0, stdout: `Removed ${target}\n` };
+        }
+
+        if (command === "image") {
+          const target = requirePositional(parsed, "path");
+          const source = flagValue(parsed, "file");
+          if (source === undefined) throw new Error("Missing --file.");
+          const note = await readNote(target);
+          if (note.kind !== "text") throw new Error(note.reason);
+          const file = await bb.sdk.files.read({
+            path: path.resolve(ctx.cwd ?? os.homedir(), source),
+          });
+          const saved = await saveImage({
+            notePath: note.path,
+            fileName: path.basename(source),
+            contentBase64:
+              file.contentEncoding === "base64"
+                ? file.content
+                : Buffer.from(file.content, "utf8").toString("base64"),
+          });
+          const body = note.content.replace(/\s*$/, "");
+          const written = await writeNote({
+            path: note.path,
+            content: `${body}${body === "" ? "" : "\n\n"}${saved.markdown}\n`,
+            expectedSha256: note.sha256,
+          });
+          if (written.outcome !== "written") {
+            return {
+              exitCode: 1,
+              stderr: "That note changed on disk while writing; try again\n",
+            };
+          }
+          return {
+            exitCode: 0,
+            stdout: asJson
+              ? `${JSON.stringify(saved, null, 2)}\n`
+              : `Added ${saved.path} to ${note.path}\n`,
+          };
         }
 
         throw new Error(`Unknown notes command '${command}'.\n\n${CLI_USAGE}`);

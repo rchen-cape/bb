@@ -2,6 +2,7 @@ import { z } from "zod";
 import type {
   ComposerCustomization,
   ExperimentalAppOverlayRegistration,
+  ExperimentalCodeFenceActionRegistration,
   ExperimentalCodeFenceRendererRegistration,
   ExperimentalSidebarFooter,
   ExperimentalSidebarFooterActionContext,
@@ -50,6 +51,33 @@ import {
 } from "./composer-customization-validation.js";
 
 const CODE_FENCE_LANGUAGE_PATTERN = /^[a-z0-9][a-z0-9+#._-]*$/;
+
+function requireCodeFenceLanguages(
+  kind: string,
+  rawLanguages: unknown,
+  seen: Set<string>,
+): string[] {
+  if (!Array.isArray(rawLanguages) || rawLanguages.length === 0) {
+    throw new Error(
+      `${kind}: "languages" must be a non-empty array of lowercase info-string languages`,
+    );
+  }
+  return rawLanguages.map((language: unknown) => {
+    if (
+      typeof language !== "string" ||
+      !CODE_FENCE_LANGUAGE_PATTERN.test(language)
+    ) {
+      throw new Error(
+        `${kind}: languages must match ${CODE_FENCE_LANGUAGE_PATTERN}, got ${JSON.stringify(language)}`,
+      );
+    }
+    if (seen.has(language)) {
+      throw new Error(`${kind}: duplicate language "${language}"`);
+    }
+    seen.add(language);
+    return language;
+  });
+}
 
 export type ExperimentalSidebarFooterCommandKind = "open" | "close" | "toggle";
 
@@ -366,6 +394,7 @@ export interface CollectedPluginAppRegistrations {
   diffRenderers: PluginDiffRendererRegistration[];
   messageDirectives: PluginMessageDirectiveRegistration[];
   codeFenceRenderers: ExperimentalCodeFenceRendererRegistration[];
+  codeFenceActions: ExperimentalCodeFenceActionRegistration[];
   messageActions: PluginMessageActionRegistration[];
   commandPaletteActions: CollectedPluginCommandRegistration[];
   providerIcons: CollectedPluginProviderIconRegistration[];
@@ -492,6 +521,7 @@ export function collectPluginAppRegistrations(
     diffRenderers: [],
     messageDirectives: [],
     codeFenceRenderers: [],
+    codeFenceActions: [],
     messageActions: [],
     commandPaletteActions: [],
     providerIcons: [],
@@ -523,6 +553,7 @@ export function collectPluginAppRegistrations(
     messageDirective: new Set<string>(),
     codeFenceRenderer: new Set<string>(),
     codeFenceLanguage: new Set<string>(),
+    codeFenceAction: new Set<string>(),
     messageAction: new Set<string>(),
     command: new Set<string>(),
     providerIcon: new Set<string>(),
@@ -918,31 +949,39 @@ export function collectPluginAppRegistrations(
         const kind = "slots.experimental_codeFenceRenderer";
         const id = requireSlotId(kind, registration?.id);
         requireUniqueId(kind, seenIds.codeFenceRenderer, id);
-        const rawLanguages: unknown = registration.languages;
-        if (!Array.isArray(rawLanguages) || rawLanguages.length === 0) {
-          throw new Error(
-            `${kind}: "languages" must be a non-empty array of lowercase info-string languages`,
-          );
-        }
-        const languages = rawLanguages.map((language: unknown) => {
-          if (
-            typeof language !== "string" ||
-            !CODE_FENCE_LANGUAGE_PATTERN.test(language)
-          ) {
-            throw new Error(
-              `${kind}: languages must match ${CODE_FENCE_LANGUAGE_PATTERN}, got ${JSON.stringify(language)}`,
-            );
-          }
-          if (seenIds.codeFenceLanguage.has(language)) {
-            throw new Error(`${kind}: duplicate language "${language}"`);
-          }
-          seenIds.codeFenceLanguage.add(language);
-          return language;
-        });
+        const languages = requireCodeFenceLanguages(
+          kind,
+          registration.languages,
+          seenIds.codeFenceLanguage,
+        );
         collected.codeFenceRenderers.push({
           id,
           languages,
           component: requireComponent(kind, registration.component),
+        });
+      },
+      experimental_codeFenceAction(registration) {
+        const kind = "slots.experimental_codeFenceAction";
+        const id = requireSlotId(kind, registration?.id);
+        requireUniqueId(kind, seenIds.codeFenceAction, id);
+        const languages = requireCodeFenceLanguages(
+          kind,
+          registration.languages,
+          new Set<string>(),
+        );
+        if (typeof registration.run !== "function") {
+          throw new Error(`${kind}: "run" must be a function`);
+        }
+        collected.codeFenceActions.push({
+          id,
+          languages,
+          title: requireNonEmptyString(kind, "title", registration.title),
+          ...(registration.icon !== undefined
+            ? {
+                icon: requireNonEmptyString(kind, "icon", registration.icon),
+              }
+            : {}),
+          run: registration.run,
         });
       },
       messageAction(registration) {

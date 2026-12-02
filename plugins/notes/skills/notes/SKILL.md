@@ -1,6 +1,6 @@
 ---
 name: notes
-description: Read and edit the Markdown notes shown in BB's Notes panel. Use when a request mentions the Notes panel, `bb notes`, the notes folder, a note by filename, or the Markdown highlight rules, table of contents, and `@` Wiki doc completion that panel applies.
+description: Read and edit the Markdown notes shown in BB's Notes panel. Use when a request mentions the Notes panel, `bb notes`, the notes folder, a note by filename, images dropped or pasted into a note, or the Markdown highlight rules, table of contents, and `@` Wiki doc and PR Board PR completion that panel applies.
 ---
 
 # Notes
@@ -77,12 +77,30 @@ bb notes new <path>                      # create an empty note
 bb notes mkdir <path>                    # create a folder
 bb notes move <from> <to>                # rename or move
 bb notes remove <path> [--recursive]     # delete
+bb notes image <path> --file <image>     # copy an image in and add it at the end
 ```
 
 Paths are relative to the notes folder. `write` overwrites without a
 compare-and-swap check, so read first if a human may be editing the same note
 in the panel; the panel itself does use compare-and-swap and will report a
 conflict rather than clobber a change made underneath it.
+
+## Images
+
+Drop an image on a note, or paste one, and the panel saves it in `assets/` at
+the top of the notes folder and adds a Markdown image link where it landed.
+`bb notes image` does the same from the CLI and adds the link at the end of
+the note; `--file` is relative to the directory the command runs in.
+
+- The saved name is the dropped name in lower case with dashes, then the
+  first 8 characters of the file's SHA-256, such as `whiteboard-1a2b3c4d.png`.
+  The same image saved twice is stored once.
+- The link is relative to the note, such as `../assets/whiteboard-1a2b3c4d.png`
+  for a note in a subfolder, so other Markdown editors show it too.
+- Accepted: PNG, JPEG, GIF, WebP, AVIF, HEIC, BMP and TIFF, up to 10 MB. SVG
+  is refused because it can carry script.
+- The panel shows any image the note links to inside the notes folder, and
+  `http(s)` images. A link that leaves the folder stays a plain link.
 
 ## Wiki @ completion
 
@@ -132,6 +150,26 @@ bb plugin config notes unset wikiTagsFile   # turn it off
 with the number of docs, `(not found)`, or `(not a valid tags.json)`. With
 `--json` the same is under `wikiTags` as `{ path, status, docCount }`, where
 `status` is `off`, `ok`, `missing`, or `invalid`.
+
+## PR Board @ completion
+
+When the PR Board plugin is installed, typing `@` in a note also lists the PRs
+on your PR Board. No setting is needed.
+
+- Each entry shows `#<number> <title>` and the repo. What you type must appear
+  in the repo, the number (`#12`), the title, or the author. Every word must
+  match.
+- Picking a PR replaces the `@` text with a Markdown link to the PR on GitHub:
+  `[acme/app#12: Fix login](https://github.com/acme/app/pull/12)`. Nothing else
+  from the PR is copied into the note.
+- Clicking a link whose URL is a PR on the board opens that PR's review page on
+  the PR Board. A PR that left the board (merged or closed) and any other link
+  open on GitHub. bb versions without
+  `useBbNavigate().experimental_toOtherPluginPanel` also open GitHub.
+- Notes asks PR Board for its PRs when the panel opens, when the editor gains
+  focus, and when the list opens, at most once every 2 seconds. To write the
+  same link from the CLI, list PRs with `bb pr-board board` and write the link
+  with `bb notes write`.
 
 ## Editor settings
 

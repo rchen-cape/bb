@@ -19,6 +19,7 @@ import {
   type NoteEditor,
   type NoteEditorConfig,
   type NoteEditorHandlers,
+  type NoteImages,
 } from "./note-editor.js";
 import type { NotesSettings } from "./vscode-settings.js";
 import type { WikiTagsSource } from "./wiki-completion.js";
@@ -62,6 +63,7 @@ interface MountOptions {
   openUrl?: (href: string) => boolean;
   openNote?: (path: string) => boolean;
   wikiTags?: WikiTagsSource;
+  images?: Partial<NoteImages>;
 }
 
 function mount(content: string, options: MountOptions = {}) {
@@ -82,6 +84,13 @@ function mount(content: string, options: MountOptions = {}) {
     config: options.config ?? config(),
     handlers,
     wikiTags: options.wikiTags ?? wikiTags,
+    pullLinks: { call: async () => ({ pulls: [] }) },
+    images: {
+      baseUrl: null,
+      store: async (file) => `![](../assets/${file.name})`,
+      onError: vi.fn(),
+      ...options.images,
+    },
   });
   editors.push(editor);
   return { editor, handlers, parent };
@@ -431,5 +440,51 @@ describe("line numbers", () => {
     });
     expect(parent.querySelector(".cm-notes-gutter-h1")?.textContent).toBe("1");
     expect(parent.querySelector(".cm-notes-gutter-h2")?.textContent).toBe("5");
+  });
+});
+
+describe("images", () => {
+  const NOTE_WITH_IMAGE = "Intro\n\n![Whiteboard](../assets/board.png)\n\nEnd\n";
+
+  function shownImages(parent: HTMLElement): string[] {
+    return [...parent.querySelectorAll<HTMLImageElement>("img.cm-lp-image")].map(
+      (image) => image.getAttribute("src") ?? "",
+    );
+  }
+
+  it("shows a note-folder image once the panel has a URL that serves the folder", () => {
+    const { editor, parent } = mount(NOTE_WITH_IMAGE);
+    expect(shownImages(parent)).toEqual([]);
+    editor.setImageBaseUrl("/api/v1/file-previews/lease");
+    expect(shownImages(parent)).toEqual([
+      "/api/v1/file-previews/lease/assets/board.png",
+    ]);
+  });
+
+  it("shows web images right away and never images outside the notes folder", () => {
+    const { parent } = mount(
+      "![a](http://localhost:8080/a.png)\n\n![b](../../outside.png)\n",
+      { images: { baseUrl: "/lease" } },
+    );
+    expect(shownImages(parent)).toEqual(["http://localhost:8080/a.png"]);
+  });
+
+  it("saves a dropped image and puts its Markdown where it was dropped", async () => {
+    const store = vi.fn(async (file: File) => `![](../assets/${file.name})`);
+    const { editor } = mount("Intro\nEnd\n", { images: { store } });
+    const view = editor.view;
+    vi.spyOn(view, "posAtCoords").mockReturnValue("Intro\n".length);
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    const file = new File(["png"], "shot.png", { type: "image/png" });
+    Object.defineProperty(drop, "dataTransfer", {
+      value: { files: [file], types: ["Files"], getData: () => "" },
+    });
+    view.contentDOM.dispatchEvent(drop);
+    await vi.waitFor(() =>
+      expect(view.state.doc.toString()).toBe(
+        "Intro\n![](../assets/shot.png)\nEnd\n",
+      ),
+    );
+    expect(store).toHaveBeenCalledWith(file);
   });
 });

@@ -1710,6 +1710,10 @@ function cssPixels(value: string): number {
 const FRONTMATTER_PATTERN =
   /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 
+// Matches the start of an HTML tag, closing tag, comment, or declaration.
+// A bare "<", as in "i < n" or "<-chan", does not match.
+const HTML_TAG_START_PATTERN = /<[a-z!?/]/i;
+
 function splitMarkdownFrontmatter(markdown: string): {
   frontmatter: string | null;
   body: string;
@@ -1773,7 +1777,7 @@ function MarkdownPreviewComponent({
   const [expandedImage, setExpandedImage] =
     useState<ExpandedMarkdownImage | null>(null);
   const [markdownPieceCache] = useState(createMarkdownPieceCache);
-  const rendersHtml = allowHtml && content.includes("<");
+  const rendersHtml = allowHtml && HTML_TAG_START_PATTERN.test(content);
   const usesIncrementalBlocks =
     incrementalBlocks && !rendersHtml && promptMentions === undefined;
   const localFileRouting = linkRouting?.localFile;

@@ -16,6 +16,8 @@ interface AppLayoutSidebarProps {
   onResizeMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
   isResizing: boolean;
   settingsRoutePath: string;
+  /** Number of sidebar threads that are unread or wait for user input. */
+  attentionThreadCount?: number;
 }
 
 export function AppLayoutSidebar({
@@ -23,6 +25,7 @@ export function AppLayoutSidebar({
   onResizeMouseDown,
   isResizing,
   settingsRoutePath,
+  attentionThreadCount = 0,
 }: AppLayoutSidebarProps) {
   useMobileRecentsThreadReveal();
   const { isCompactViewport, isMobileSidebarClosing } = useSidebar();
@@ -39,7 +42,11 @@ export function AppLayoutSidebar({
       isResizing={isResizing}
       isBodyHidden={renderedMode !== "app"}
       renderRail={(customize) => (
-        <AppNavRail isAppMode={mode === "app"} customize={customize} />
+        <AppNavRail
+          isAppMode={mode === "app"}
+          customize={customize}
+          attentionThreadCount={attentionThreadCount}
+        />
       )}
       railFooter={
         <NavRailSettingsButton

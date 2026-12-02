@@ -48,6 +48,7 @@ import {
 } from "@/components/ui/markdown-message-directives.js";
 import {
   CodeFenceRendererHost,
+  useCodeFenceActionRegistry,
   useCodeFenceRendererRegistry,
 } from "@/components/ui/markdown-code-fence-renderers.js";
 import {
@@ -590,6 +591,7 @@ function AssistantConversationMessage({
   ]);
 
   const codeFenceRendererRegistry = useCodeFenceRendererRegistry();
+  const codeFenceActionRegistry = useCodeFenceActionRegistry();
   const codeFenceMessage = useMemo(
     () => ({ id, threadId, turnId, projectId: projectId ?? null }),
     [id, threadId, turnId, projectId],
@@ -639,6 +641,7 @@ function AssistantConversationMessage({
           markdown
         ) : (
           <CodeFenceRendererHost
+            actions={codeFenceActionRegistry}
             registry={codeFenceRendererRegistry}
             message={codeFenceMessage}
             openThreadPanel={onOpenPluginPanel ?? null}

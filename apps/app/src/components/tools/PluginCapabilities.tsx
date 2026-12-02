@@ -374,6 +374,14 @@ function pluginAppSurfaceItems(
         detail: "Renders these fenced code blocks inside assistant messages.",
         mono: true,
       })),
+    ...slots.codeFenceActions
+      .filter((slot) => slot.pluginId === pluginId)
+      .map((slot) => ({
+        key: `code-fence-action:${slot.id}`,
+        label: slot.languages.map((language) => `\`\`\`${language}`).join(", "),
+        detail: `Adds “${slot.title}” to these fenced code blocks when a plugin renders them.`,
+        mono: true,
+      })),
   ];
 }
 

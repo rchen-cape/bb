@@ -1353,6 +1353,71 @@ describe("loadPluginApp", () => {
     }
   });
 
+  it("captures experimental_codeFenceAction registrations and validates them like the host", async () => {
+    const run = () => undefined;
+    const captured = await loadPluginApp(
+      definePluginApp((builder) => {
+        builder.slots.experimental_codeFenceRenderer({
+          id: "pages",
+          languages: ["ui"],
+          component: () => null,
+        });
+        builder.slots.experimental_codeFenceAction({
+          id: "save",
+          languages: ["ui", "inline-vis"],
+          title: "Save page",
+          icon: "Zap",
+          run,
+        });
+        builder.slots.experimental_codeFenceAction({
+          id: "share",
+          languages: ["ui"],
+          title: "Share page",
+          run,
+        });
+      }),
+    );
+    expect(captured.codeFenceActions).toEqual([
+      {
+        id: "save",
+        languages: ["ui", "inline-vis"],
+        title: "Save page",
+        icon: "Zap",
+        run,
+      },
+      { id: "share", languages: ["ui"], title: "Share page", run },
+    ]);
+
+    const kind = "slots.experimental_codeFenceAction";
+    const valid = { id: "save", languages: ["ui"], title: "Save", run };
+    const rejected: [string, Record<string, unknown>[]][] = [
+      [
+        `${kind}: "languages" must be a non-empty array`,
+        [{ ...valid, languages: [] }],
+      ],
+      [`${kind}: languages must match`, [{ ...valid, languages: ["UI"] }]],
+      [
+        `${kind}: duplicate language "ui"`,
+        [{ ...valid, languages: ["ui", "ui"] }],
+      ],
+      [`${kind}: duplicate id "save"`, [valid, valid]],
+      [`${kind}: "run" must be a function`, [{ ...valid, run: undefined }]],
+      [`${kind}: "title"`, [{ ...valid, title: "" }]],
+      [`${kind}: "icon"`, [{ ...valid, icon: "" }]],
+    ];
+    for (const [message, registrations] of rejected) {
+      await expect(
+        loadPluginApp(
+          definePluginApp((builder) => {
+            for (const registration of registrations) {
+              builder.slots.experimental_codeFenceAction(registration as never);
+            }
+          }),
+        ),
+      ).rejects.toThrow(message);
+    }
+  });
+
   it("captures messageAction registrations and validates them like the host", async () => {
     expect(app.messageActions).toHaveLength(1);
     expect(app.messageActions[0]).toMatchObject({

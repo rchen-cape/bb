@@ -42,11 +42,15 @@ Hooks:
   registry's `question-form` item uses it. Empty outside a pending interaction
   and in `renderSlot`.
 - `useBbNavigate()` → `{ toThread(id), toProject(id), toPluginPanel(path,
-{ subPath?, replace? }?), toCompose({ initialPrompt?, focusPrompt? }?),
+{ subPath?, replace? }?),
+experimental_toOtherPluginPanel({ pluginId, path, subPath?, replace? }),
+toCompose({ initialPrompt?, focusPrompt? }?),
 openThreadPanel({ actionId, title?, params? }), openUrl(url),
 experimental_openFilePreview(options), experimental_openFileExternally(options),
 experimental_openTerminal({ terminalId }),
 experimental_openPluginPanelInWindow(path, { subPath? }?) }`.
+  `experimental_toOtherPluginPanel` opens another plugin's nav panel and
+  returns false, without navigating, when no loaded plugin has that panel.
   `toCompose` opens the root compose screen; pass `initialPrompt` to seed the
   composer draft and `focusPrompt: true` to focus it. The panel
   opener opens one of the current plugin's registered `threadPanelAction` tabs

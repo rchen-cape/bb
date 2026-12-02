@@ -69,7 +69,7 @@ openWorkspaceFile }` — register a leaf
   borderless, sandboxed frame that follows the page's height and bb's theme,
   including relative assets and normal web loading).
 - `experimental_codeFenceRenderer` → `{ code, language, status, index,
-message, Original }` — render fenced code blocks of chosen languages in
+message, Original, experimental_Actions }` — render fenced code blocks of chosen languages in
   assistant-message Markdown with a plugin component (e.g. a ` ```ui `
   block rendered live as the reply streams). Registration:
   `{ id, languages, component }`; `id` uses letters, digits, `-`, `_` and is
@@ -83,7 +83,11 @@ message, Original }` — render fenced code blocks of chosen languages in
   reply); `index` is the zero-based ordinal among fences of the same language
   in the message (other languages don't shift it); `message` matches
   `messageDirective`'s; `Original` renders BB's code block (highlighting,
-  copy button, mermaid diagrams). BB mounts the component once per fence and
+  copy button, mermaid diagrams); `experimental_Actions` renders the
+  `experimental_codeFenceAction` buttons registered for the language (from
+  any plugin) as a row of icon buttons. Place it in your own toolbar and pass
+  `className` and `iconClassName` to match its style. It renders nothing
+  until `status` is `"closed"`. BB mounts the component once per fence and
   keeps that instance while the message stays on screen, so component state
   survives the whole stream, including the fence closing and the reply
   finishing. State that must outlive the mounted component (a reload, the
@@ -102,6 +106,19 @@ message, Original }` — render fenced code blocks of chosen languages in
   frame, never in the bb page. Reference implementation:
   `plugins/inline-vis` (a ` ```inline-vis ` block holding an HTML page).
   Experimental: see `docs/api_to_audit.md`.
+- `experimental_codeFenceAction` → `run({ code, language, index, message })`
+  — add a button to fenced code blocks that another plugin's (or your own)
+  `experimental_codeFenceRenderer` draws, for example "Add to Wiki" on an
+  ` ```inline-vis ` page. Host-rendered chrome, no plugin component —
+  registration: `{ id, title, icon?, languages, run }`; `id` is unique within
+  the plugin and `languages` follows the renderer's rules. Any number of
+  plugins may add actions to one language; they show in plugin load order,
+  then registration order, wherever the renderer places its
+  `experimental_Actions` prop, and only once the fence is closed. `code` is
+  the final fence body, and `index` and `message` match the renderer's
+  props. Fences that BB's own code block draws do not show these buttons.
+  Errors from `run` are contained and logged. Experimental: see
+  `docs/api_to_audit.md`.
 - `messageAction` → an action on chat messages: an icon button in the
   per-message action bar (user and assistant messages) and an entry in the
   assistant-message text-selection menu. Slot actions are limited to the main

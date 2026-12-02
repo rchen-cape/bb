@@ -756,12 +756,16 @@ directives fall back to the original source; components receive a nullable
 openWorkspaceFile(path) callback for opening a worktree-relative file in the
 host workspace viewer and a nullable
 openThreadPanel({ actionId, title?, params? }) callback for opening one of the
-same plugin's thread-panel actions), and experimental_codeFenceRenderer
+same plugin's thread-panel actions), experimental_codeFenceRenderer
 (render fenced code blocks of claimed languages in the same assistant /
 nested-agent Markdown with a plugin component receiving { code, language,
-status, index, message, Original }, mounted once per fence for the whole
-stream; BB's code block is the fallback for a disabled plugin, a language two
-plugins claim, and a fence whose component throws). Hooks:
+status, index, message, Original, experimental_Actions }, mounted once per
+fence for the whole stream; BB's code block is the fallback for a disabled
+plugin, a language two plugins claim, and a fence whose component throws),
+and experimental_codeFenceAction (a host-rendered button, { id, title, icon?,
+languages, run({ code, language, index, message }) }, on closed fences that a
+plugin renderer draws, placed where the renderer renders its
+experimental_Actions prop). Hooks:
 useRpc, useRealtime, useRealtimeConnectionState (the shared realtime socket's
 connecting/connected/reconnecting lifecycle; reconcile on later connected
 transitions, not the initial connection), useSettings (secrets excluded),
@@ -772,10 +776,13 @@ experimental_openFilePreview({ target, location }) and
 experimental_openFileExternally({ target, location }) for explicit live
 workspace/host/thread-storage files, experimental_openTerminal({
 terminalId }), which shows a terminal created with useSdk().terminals.create
-in the current surface's terminal panel, and
+in the current surface's terminal panel,
 experimental_openPluginPanelInWindow(path, { subPath }), which opens one of
 the plugin's own nav panels in a separate window showing only that page and
-resolves false where windows are unavailable), and useComposer (one stable handle for
+resolves false where windows are unavailable, and
+experimental_toOtherPluginPanel({ pluginId, path, subPath }), which opens
+another plugin's nav panel and returns false when that plugin has no such
+panel loaded), and useComposer (one stable handle for
 the bound composer: read its text, mentions, reactive picker selection, scope, layout, run and submit
 state, and why submitting is blocked; replace/update/clear text; insert text
 and mentions at the cursor or end; apply a class-based text effect, lock input,
@@ -989,7 +996,7 @@ reload/disable/shutdown).
 
 Frontend entries register React slots (homepageSection, settingsSection,
 navPanel, threadPanelAction, experimental_newThreadPanelAction, fileOpener,
-messageDirective, experimental_codeFenceRenderer) and composer
+messageDirective, experimental_codeFenceRenderer, experimental_codeFenceAction) and composer
 customizations via `app.composer.customize({ actions, plusMenu, sendMenu,
 banners, richText })`; action/banner components use `useComposer()`, while the
 host renders plus-menu and send-menu rows and editor decorations. The deprecated pre-1.0 `slots.composerAccessory` footer API was

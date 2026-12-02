@@ -40,6 +40,7 @@ export function makePluginRegistrationSet(
     diffRenderers: [],
     messageDirectives: [],
     codeFenceRenderers: [],
+    codeFenceActions: [],
     messageActions: [],
     commandPaletteActions: [],
     providerIcons: [],

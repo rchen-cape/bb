@@ -43,6 +43,7 @@ import {
   type PluginHomepageSectionRegistration,
   type PluginMessageActionRegistration,
   type PluginMessageDirectiveRegistration,
+  type ExperimentalCodeFenceActionRegistration,
   type ExperimentalCodeFenceRendererRegistration,
   type PluginDiffRendererRegistration,
   type PluginNavPanelRegistration,
@@ -183,6 +184,10 @@ export type NavigateCall =
       method: "toPluginPanel";
       path: string;
       options?: { subPath?: string; replace?: boolean };
+    }
+  | {
+      method: "experimental_toOtherPluginPanel";
+      target: Parameters<BbNavigate["experimental_toOtherPluginPanel"]>[0];
     }
   | {
       method: "toCompose";
@@ -1514,6 +1519,7 @@ export interface CapturedPluginApp {
   diffRenderers: PluginDiffRendererRegistration[];
   messageDirectives: PluginMessageDirectiveRegistration[];
   codeFenceRenderers: ExperimentalCodeFenceRendererRegistration[];
+  codeFenceActions: ExperimentalCodeFenceActionRegistration[];
   messageActions: PluginMessageActionRegistration[];
   providerIcons: CollectedPluginProviderIconRegistration[];
   icons: ExperimentalIconRegistration[];
@@ -1823,6 +1829,13 @@ export interface RenderSlotOptions<
   /** Host acceptance for `useBbNavigate().openThreadPanel`. */
   openThreadPanel?: (
     options: Parameters<BbNavigate["openThreadPanel"]>[0],
+  ) => boolean;
+  /**
+   * Host acceptance for `useBbNavigate().experimental_toOtherPluginPanel`.
+   * Omitted: every call returns false, as if no such plugin page is loaded.
+   */
+  toOtherPluginPanel?: (
+    target: Parameters<BbNavigate["experimental_toOtherPluginPanel"]>[0],
   ) => boolean;
   /** Host acceptance for URL intents from the hook or `UrlLink`. */
   openUrl?: (url: string) => boolean;
@@ -2169,6 +2182,10 @@ export function renderSlot<
         path,
         ...(panelOptions !== undefined ? { options: panelOptions } : {}),
       });
+    },
+    experimental_toOtherPluginPanel(target) {
+      navigateCalls.push({ method: "experimental_toOtherPluginPanel", target });
+      return options.toOtherPluginPanel?.(target) ?? false;
     },
     toCompose(composeOptions) {
       navigateCalls.push({

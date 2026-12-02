@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { shouldShowFaviconAttentionDot } from "./faviconAttentionDot";
+import {
+  countSidebarThreadsNeedingAttention,
+  shouldShowFaviconAttentionDot,
+} from "./faviconAttentionDot";
 
 type FaviconSidebarThread = Parameters<
   typeof shouldShowFaviconAttentionDot
@@ -26,6 +29,24 @@ const BASE_ARGS = {
   thread: null,
   sidebarThreads: [] as FaviconSidebarThread[],
 };
+
+describe("countSidebarThreadsNeedingAttention", () => {
+  it("counts each visible unread or pending thread once", () => {
+    expect(
+      countSidebarThreadsNeedingAttention([
+        makeSidebarThread({ id: "thr_unread" }),
+        makeSidebarThread({
+          id: "thr_pending",
+          lastReadAt: 30,
+          hasPendingInteraction: true,
+        }),
+        makeSidebarThread({ id: "thr_both", hasPendingInteraction: true }),
+        makeSidebarThread({ id: "thr_read", lastReadAt: 30 }),
+        makeSidebarThread({ id: "thr_hidden", visibility: "hidden" }),
+      ]),
+    ).toBe(3);
+  });
+});
 
 describe("shouldShowFaviconAttentionDot", () => {
   it("ignores unread side-chat threads hidden from the sidebar", () => {

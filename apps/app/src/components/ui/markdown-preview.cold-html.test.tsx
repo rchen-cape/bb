@@ -20,6 +20,16 @@ vi.mock("./markdown-html", async (original) => {
 
 afterEach(cleanup);
 
+it("keeps a bare less-than sign in code off the HTML pipeline", async () => {
+  const content =
+    "```go\nfor i := 0; i < n; i++ {\n\tch <- i\n}\n```\n\nCompare `a < b` and `<-chan`.";
+  const view = render(<MarkdownPreview content={content} allowHtml />);
+  await act(async () => {});
+  expect(pipeline.imports).toBe(0);
+  expect(view.container.textContent).toContain("i < n");
+  expect(screen.queryByLabelText("Loading embedded HTML")).toBeNull();
+});
+
 it("keeps plain Markdown immediate and HTML safe while the real pipeline downloads", async () => {
   const view = render(
     <MarkdownPreview content="**Already readable**" allowHtml />,

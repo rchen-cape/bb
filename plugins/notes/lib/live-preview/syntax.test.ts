@@ -60,6 +60,15 @@ describe("Highlight", () => {
   });
 });
 
+describe("LoneDashBullet", () => {
+  it("parses a lone dash under text as a bullet and keeps longer underlines", () => {
+    expect(nodeTexts("@tag\n-", "SetextHeading2")).toEqual([]);
+    expect(nodeTexts("@tag\n- ", "BulletList")).toEqual(["- "]);
+    expect(nodeTexts("@tag\n---", "SetextHeading2")).toEqual(["@tag\n---"]);
+    expect(nodeTexts("Title\n--", "SetextHeading2")).toEqual(["Title\n--"]);
+  });
+});
+
 describe("Frontmatter", () => {
   it("is recognized only at offset 0 and suppresses the setext heading", () => {
     const doc = "---\ntitle: X\n---\n# Heading";

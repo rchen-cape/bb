@@ -24,6 +24,7 @@ describe("product-map surfaces", () => {
       "timeline-renderers",
       "message-directives",
       "code-fence-renderers",
+      "code-fence-actions",
       "message-actions",
       "pending-interaction",
       "code-renderers",

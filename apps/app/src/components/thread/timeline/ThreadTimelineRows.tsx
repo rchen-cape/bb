@@ -153,6 +153,7 @@ import {
   MessageDirectiveRegistryProvider,
 } from "@/components/ui/markdown-message-directives.js";
 import {
+  buildCodeFenceActionRegistry,
   buildCodeFenceRendererRegistry,
   CodeFenceRendererRegistryProvider,
 } from "@/components/ui/markdown-code-fence-renderers.js";
@@ -2298,6 +2299,11 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     () => getPluginSlotSnapshot().codeFenceRenderers,
     () => EMPTY_PLUGIN_SLOT_SNAPSHOT.codeFenceRenderers,
   );
+  const codeFenceActionSlots = useSyncExternalStore(
+    subscribePluginSlots,
+    () => getPluginSlotSnapshot().codeFenceActions,
+    () => EMPTY_PLUGIN_SLOT_SNAPSHOT.codeFenceActions,
+  );
   const messageActionSlots = useSyncExternalStore(
     subscribePluginSlots,
     () => getPluginSlotSnapshot().messageActions,
@@ -2310,6 +2316,10 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   const codeFenceRendererRegistry = useMemo(
     () => buildCodeFenceRendererRegistry(codeFenceRendererSlots),
     [codeFenceRendererSlots],
+  );
+  const codeFenceActionRegistry = useMemo(
+    () => buildCodeFenceActionRegistry(codeFenceActionSlots),
+    [codeFenceActionSlots],
   );
   const onSelectionAddToChat = props.onSelectionAddToChat;
   const timelineThreadId = props.threadId;
@@ -2460,7 +2470,10 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   );
 
   return (
-    <CodeFenceRendererRegistryProvider registry={codeFenceRendererRegistry}>
+    <CodeFenceRendererRegistryProvider
+      registry={codeFenceRendererRegistry}
+      actions={codeFenceActionRegistry}
+    >
       <SearchMessageLocationProvider threadId={props.threadId}>
         <MessageDirectiveRegistryProvider registry={messageDirectiveRegistry}>
           <TimelineRendererStaticContext.Provider value={staticContextValue}>

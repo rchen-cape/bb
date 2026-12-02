@@ -1204,20 +1204,30 @@ function AppShellWireframeBody({
                   ::your-directive
                 </span>
               </Mark>
-              <Mark
-                id="code-fence-renderers"
-                label="A plugin component rendering a fenced code block"
-                className="block w-3/5 px-2.5 py-2.5"
-              >
-                <span className="flex gap-1.5" aria-hidden>
-                  <span className="h-5 w-12 rounded-sm bg-muted" />
-                  <span className="h-5 w-8 rounded-sm bg-foreground/40" />
-                </span>
-                <span className="mt-1.5 flex items-center gap-1.5">
-                  <PluginGlyph className="size-3.5" />
-                  ```ui
-                </span>
-              </Mark>
+              <div className="relative w-3/5">
+                <Mark
+                  id="code-fence-renderers"
+                  label="A plugin component rendering a fenced code block"
+                  className="block w-full px-2.5 py-2.5"
+                >
+                  <span className="flex gap-1.5" aria-hidden>
+                    <span className="h-5 w-12 rounded-sm bg-muted" />
+                    <span className="h-5 w-8 rounded-sm bg-foreground/40" />
+                  </span>
+                  <span className="mt-1.5 flex items-center gap-1.5">
+                    <PluginGlyph className="size-3.5" />
+                    ```ui
+                  </span>
+                </Mark>
+                <Mark
+                  id="code-fence-actions"
+                  label="Another plugin's button on that code block"
+                  chip="side"
+                  className="absolute bottom-2 right-2 flex size-5 items-center justify-center border border-border bg-background"
+                >
+                  <PluginGlyph className="size-3" />
+                </Mark>
+              </div>
               <div className="space-y-1.5">
                 {messageActionsSelected ? (
                   <div

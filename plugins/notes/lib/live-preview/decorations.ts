@@ -315,12 +315,6 @@ function addSetextHeading(
   if (underline === undefined) return;
   const doc = b.state.doc;
   const underlineLine = doc.lineAt(underline.from);
-  // A lone "-" being typed is usually a list item in progress, not a heading.
-  if (
-    underlineLine.text.trim() === "-" &&
-    b.touched(underlineLine.from, underlineLine.to)
-  )
-    return;
   if (underlineLine.from > node.from) {
     b.lines(node.from, underlineLine.from - 1, `cm-lp-heading cm-lp-h${level}`);
   }

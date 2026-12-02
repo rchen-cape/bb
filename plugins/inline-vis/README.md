@@ -21,6 +21,9 @@ stream. The component renders by fence status:
 - `streaming`: a short "Writing visualization…" status line.
 - `closed`: the page in the frame described below. A button that appears on
   hover shows or hides bb's normal code block for the fence below the frame.
+  Buttons that other plugins add to `inline-vis` fences with
+  `app.slots.experimental_codeFenceAction` (for example the Wiki's "Add to
+  Wiki") appear to its left, in the same style.
 - `unclosed`, or a fence whose body is empty: bb's normal code block.
 
 The page needs no file and no RPC. Its base URL is the app's root, so it

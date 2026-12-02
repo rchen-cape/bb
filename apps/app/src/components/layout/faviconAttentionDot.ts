@@ -28,6 +28,16 @@ function isPendingSidebarThread(thread: FaviconSidebarThread): boolean {
   return isSidebarProjectThread(thread) && thread.hasPendingInteraction;
 }
 
+/** Counts sidebar threads that are unread or wait for user input. */
+export function countSidebarThreadsNeedingAttention(
+  sidebarThreads: readonly FaviconSidebarThread[],
+): number {
+  return sidebarThreads.filter(
+    (candidate) =>
+      isPendingSidebarThread(candidate) || isUnreadSidebarThread(candidate),
+  ).length;
+}
+
 function isPendingDelegatedChildOfCurrentThread(
   thread: FaviconSidebarThread,
   currentThreadId: string,

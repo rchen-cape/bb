@@ -272,6 +272,100 @@ describe("bb notes write", () => {
   });
 });
 
+describe("images", () => {
+  const PNG_BASE64 = Buffer.from("png-bytes").toString("base64");
+
+  it("saves a dropped image under assets/ and links it from the note's folder", async () => {
+    const { harness, files } = await setup();
+    const result = await harness.callRpc("attachImage", {
+      notePath: "work/plan.md",
+      fileName: "Whiteboard.png",
+      contentBase64: PNG_BASE64,
+    });
+    expect(result).toEqual({
+      path: expect.stringMatching(/^assets\/whiteboard-[0-9a-f]{8}\.png$/),
+      markdown: expect.stringMatching(
+        /^!\[Whiteboard\]\(\.\.\/assets\/whiteboard-[0-9a-f]{8}\.png\)$/,
+      ),
+    });
+    expect(files.write).toHaveBeenCalledWith({
+      path: path.join(NOTES_ROOT, result.path),
+      rootPath: NOTES_ROOT,
+      content: PNG_BASE64,
+      contentEncoding: "base64",
+      createParents: true,
+    });
+  });
+
+  it("refuses non-images, empty files and notes outside the folder before writing", async () => {
+    const { harness, files } = await setup();
+    const attach = (input: Partial<Record<string, string>>) =>
+      harness.callRpc("attachImage", {
+        notePath: "plan.md",
+        fileName: "a.png",
+        contentBase64: PNG_BASE64,
+        ...input,
+      });
+    await expect(attach({ fileName: "logo.svg" })).rejects.toThrow(
+      "logo.svg is not an image",
+    );
+    await expect(attach({ contentBase64: "====" })).rejects.toThrow("is empty");
+    await expect(attach({ notePath: "../away.md" })).rejects.toThrow(
+      "outside the notes folder",
+    );
+    expect(files.write).not.toHaveBeenCalled();
+  });
+
+  it("leases the notes folder for an hour so the panel can show images", async () => {
+    const createPreview = vi.fn(() => ({
+      baseUrl: "/api/v1/file-previews/lease",
+      expiresAtMs: 99,
+    }));
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "notes",
+      settings: { rootDirectory: NOTES_ROOT },
+      sdk: {
+        system: { config: () => ({ dataDir: "/server-data" }) },
+        files: { mkdir: vi.fn(() => ({ ok: true })), createPreview },
+      },
+    });
+    await plugin(bb);
+    expect(await harness.callRpc("imagePreview", null)).toEqual({
+      baseUrl: "/api/v1/file-previews/lease",
+      expiresAtMs: 99,
+    });
+    expect(createPreview).toHaveBeenCalledWith({
+      rootPath: NOTES_ROOT,
+      ttlMs: 3_600_000,
+    });
+  });
+
+  it("adds an image to the end of a note from the CLI", async () => {
+    const read = vi.fn((args: { path: string }) =>
+      args.path.endsWith(".md")
+        ? { content: "# Plan\n\n", contentEncoding: "utf8", sizeBytes: 8, sha256: "original" }
+        : { content: PNG_BASE64, contentEncoding: "base64", sizeBytes: 9, sha256: "img" },
+    );
+    const { harness, files } = await setup({ read });
+    const result = await harness.runCli(
+      ["image", "work/plan.md", "--file", "shots/board.png"],
+      { cwd: "/home/me" },
+    );
+    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result.stdout).toMatch(/^Added assets\/board-[0-9a-f]{8}\.png to work\/plan\.md\n$/);
+    expect(read).toHaveBeenCalledWith({ path: "/home/me/shots/board.png" });
+    expect(files.write).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        path: path.join(NOTES_ROOT, "work/plan.md"),
+        content: expect.stringMatching(
+          /^# Plan\n\n!\[board\]\(\.\.\/assets\/board-[0-9a-f]{8}\.png\)\n$/,
+        ),
+        expectedSha256: "original",
+      }),
+    );
+  });
+});
+
 describe("creating notes", () => {
   it("refuses to clobber an existing note", async () => {
     const { harness } = await setup({
@@ -593,5 +687,77 @@ describe("wiki tags", () => {
     const off = await setup();
     const offText = await off.harness.runCli(["settings"]);
     expect(offText.stdout).toContain("Wiki tags:       off");
+  });
+});
+
+describe("PR Board links", () => {
+  const BOARD_PULL = {
+    repo: "acme/app",
+    number: 12,
+    title: "Fix login redirect",
+    url: "https://github.com/acme/app/pull/12",
+    column: "open",
+    author: "alice",
+    headRefName: "fix-login",
+    baseRefName: "main",
+    updatedAt: "2026-10-20T00:00:00Z",
+    subPath: "pr/acme/app/12",
+  };
+
+  async function withBoard(
+    callRpc: (args: {
+      pluginId: string;
+      method: string;
+      outputSchema: { parse(value: unknown): unknown };
+    }) => Promise<unknown>,
+  ) {
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "notes",
+      settings: { rootDirectory: NOTES_ROOT },
+      sdk: {
+        system: { config: () => ({ dataDir: "/server-data" }) },
+        plugins: { callRpc: callRpc as never },
+      },
+    });
+    await plugin(bb);
+    return harness;
+  }
+
+  it("asks PR Board for its PRs and keeps the fields the @ menu uses", async () => {
+    const callRpc = vi.fn(
+      async ({
+        outputSchema,
+      }: {
+        outputSchema: { parse(value: unknown): unknown };
+      }) => outputSchema.parse({ pulls: [BOARD_PULL] }),
+    );
+    const harness = await withBoard(callRpc);
+    expect(await harness.callRpc("pullLinks", {})).toEqual({
+      pulls: [
+        {
+          repo: "acme/app",
+          number: 12,
+          title: "Fix login redirect",
+          url: BOARD_PULL.url,
+          column: "open",
+          author: "alice",
+          subPath: "pr/acme/app/12",
+        },
+      ],
+    });
+    expect(callRpc).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pluginId: "pr-board",
+        method: "pullLinks",
+        input: {},
+      }),
+    );
+  });
+
+  it("reads a missing PR Board as no PRs", async () => {
+    const harness = await withBoard(async () => {
+      throw new Error("plugin pr-board is not loaded");
+    });
+    expect(await harness.callRpc("pullLinks", {})).toEqual({ pulls: [] });
   });
 });

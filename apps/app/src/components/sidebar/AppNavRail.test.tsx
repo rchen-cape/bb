@@ -137,9 +137,11 @@ const AUTOMATIONS_PLUGIN_PANEL_PATH = "automations";
 function RailHarness({
   splitEnabled = false,
   useLayout = false,
+  attentionThreadCount,
 }: {
   splitEnabled?: boolean;
   useLayout?: boolean;
+  attentionThreadCount?: number;
 }) {
   const closeMobileSidebar = useCloseMobileSidebar();
   const location = useLocation();
@@ -168,6 +170,7 @@ function RailHarness({
           <AppNavRail
             isAppMode={isAppMode}
             customize={{ isOpen: isCustomizing, onOpenChange: setCustomizing }}
+            attentionThreadCount={attentionThreadCount}
           />
           <NavRailSettingsButton
             isSettingsActive={isSettings}
@@ -189,6 +192,7 @@ function renderRail(
     isFramed?: boolean;
     splitEnabled?: boolean;
     useLayout?: boolean;
+    attentionThreadCount?: number;
   } = {},
 ) {
   const store = createStore();
@@ -207,6 +211,7 @@ function renderRail(
               <RailHarness
                 splitEnabled={options.splitEnabled}
                 useLayout={options.useLayout}
+                attentionThreadCount={options.attentionThreadCount}
               />
             </SidebarProvider>
           </TooltipProvider>
@@ -304,6 +309,30 @@ describe("AppNavRail", () => {
       "Settings",
     ]);
     expect(currentRailLabels()).toEqual(["Home"]);
+  });
+
+  it("hides the Home attention badge when no thread needs attention", () => {
+    renderRail(THREAD_PATH, { attentionThreadCount: 0 });
+
+    expect(screen.queryByTestId("nav-rail-home-attention-badge")).toBeNull();
+    expect(railLabels()[0]).toBe("Home");
+  });
+
+  it("shows the number of threads that need attention on the Home button", () => {
+    renderRail(THREAD_PATH, { attentionThreadCount: 3 });
+
+    expect(
+      screen.getByTestId("nav-rail-home-attention-badge").textContent,
+    ).toBe("3");
+    expect(railLabels()[0]).toBe("Home (3 threads need attention)");
+  });
+
+  it("caps the Home attention badge at 99+", () => {
+    renderRail(THREAD_PATH, { attentionThreadCount: 150 });
+
+    expect(
+      screen.getByTestId("nav-rail-home-attention-badge").textContent,
+    ).toBe("99+");
   });
 
   it("moves the highlight from Home to a plugin panel and to Settings as the route changes", () => {

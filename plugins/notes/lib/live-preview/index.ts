@@ -64,6 +64,14 @@ export {
   saveDocument,
   type DocumentFormat,
 } from "./document.js";
+export {
+  carriesFiles,
+  claimedByEditor,
+  droppedImages,
+  imageBlock,
+  imageDrop,
+  type ImageDropOptions,
+} from "./image-drop.js";
 export { editorBasics, type EditorBasicsOptions } from "./setup.js";
 export {
   SLASH_COMMANDS,

@@ -149,14 +149,16 @@ describe("headings", () => {
     expect(classes[5]).toEqual(["cm-lp-setext-mark"]);
   });
 
-  it("keeps a lone dash being typed under text from becoming a heading", () => {
-    for (const doc of ["@tag\n-", "@tag\n- "]) {
-      const classes = lineClasses(build(doc, doc.length));
-      expect(classes[1]).toBeUndefined();
-      expect(classes[2]).toBeUndefined();
+  it("shows a lone dash under text as a bullet, not a heading", () => {
+    for (const doc of ["@tag\n- ", "@tag\n-\n\nx", "@tag\n- \n\nx"]) {
+      for (const cursor of [doc.length, 0]) {
+        const built = build(doc, cursor);
+        const classes = lineClasses(built);
+        expect(classes[1]).toBeUndefined();
+        expect(classes[2]).not.toContain("cm-lp-setext-mark");
+        expect(widgetOf(built.inline, BulletWidget)).toHaveLength(1);
+      }
     }
-    const away = lineClasses(build("@tag\n-\n\nx", 0));
-    expect(away[1]).toEqual(["cm-lp-h2", "cm-lp-heading"]);
   });
 });
 

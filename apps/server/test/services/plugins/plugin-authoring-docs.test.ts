@@ -21,6 +21,7 @@ import {
   type PluginMessageActionRegistration,
   type ThreadChatMessageReference,
   type PluginMessageDirectiveProps,
+  type ExperimentalCodeFenceActionContext,
   type ExperimentalCodeFenceRendererProps,
   type PluginNavPanelProps,
   type PluginNavPanelRegistration,
@@ -281,6 +282,7 @@ type SlotPropsByName = {
   experimental_diffRenderer: PluginDiffRendererProps;
   messageDirective: PluginMessageDirectiveProps;
   experimental_codeFenceRenderer: ExperimentalCodeFenceRendererProps;
+  experimental_codeFenceAction: ExperimentalCodeFenceActionContext;
   messageAction: PluginMessageActionContext;
   commandPaletteAction: PluginCommandContext;
   experimental_providerIcon: PluginProviderIconRegistration;
@@ -395,7 +397,9 @@ const FRONTEND_SLOT_PROP_FIELDS = {
     "index",
     "message",
     "Original",
+    "experimental_Actions",
   ],
+  experimental_codeFenceAction: ["code", "language", "index", "message"],
   messageAction: [
     "threadId",
     "message",

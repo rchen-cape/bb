@@ -220,6 +220,8 @@ function useLatestNavigate(navigate: BbNavigate, pluginId: string): BbNavigate {
     toThread: (...args) => latest.current.toThread(...args),
     toProject: (...args) => latest.current.toProject(...args),
     toPluginPanel: (...args) => latest.current.toPluginPanel(...args),
+    experimental_toOtherPluginPanel: (...args) =>
+      latest.current.experimental_toOtherPluginPanel(...args),
     toCompose: (...args) => latest.current.toCompose(...args),
     openThreadPanel: (options) =>
       getActiveThreadPanelOpener()?.({ ...options, pluginId }) ?? false,

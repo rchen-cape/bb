@@ -102,7 +102,10 @@ import { useQuickCreateProjectController } from "@/hooks/useQuickCreateProject";
 import { IframeDragGuardOverlay } from "@/lib/iframe-drag-guard";
 import { dispatchBrowserViewBoundsSync } from "@/lib/browser-view-bounds-sync";
 import { useFaviconBadge } from "@/lib/favicon-color-preference";
-import { shouldShowFaviconAttentionDot } from "./faviconAttentionDot";
+import {
+  countSidebarThreadsNeedingAttention,
+  shouldShowFaviconAttentionDot,
+} from "./faviconAttentionDot";
 import { AppLayoutSidebar } from "./AppLayoutSidebar";
 import { useIsSidebarRailOnly } from "./sidebarRailOnly";
 import { WindowRightPanelToggle } from "./WindowRightPanelToggle";
@@ -768,6 +771,10 @@ export function AppLayout({ children }: AppLayoutProps) {
     ? "unread"
     : "none";
   useFaviconBadge(faviconBadge);
+  const attentionThreadCount = useMemo(
+    () => countSidebarThreadsNeedingAttention(sidebarThreads),
+    [sidebarThreads],
+  );
 
   const handleResizeMouseDown = useCallback(
     (event: SidebarResizeMouseEvent) => {
@@ -883,6 +890,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                 onResizeMouseDown={handleResizeMouseDown}
                 isResizing={isSidebarResizing}
                 settingsRoutePath={settingsRoutePath}
+                attentionThreadCount={attentionThreadCount}
               />
               <SidebarInset>
                 <div

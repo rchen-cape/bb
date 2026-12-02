@@ -201,8 +201,11 @@ Read the installed declarations for exact current signatures.
 - `PluginMessageDirectiveOpenWorkspaceFile`
 - `PluginMessageDirectiveProps`
 - `ExperimentalCodeFenceRendererProps`
+- `ExperimentalCodeFenceActionsProps`
+- `ExperimentalCodeFenceActionContext`
 - `PluginMessageDirectiveRegistration`
 - `ExperimentalCodeFenceRendererRegistration`
+- `ExperimentalCodeFenceActionRegistration`
 - `ExperimentalCodeFenceStatus`
 - `PluginNavPanelProps`
 - `PluginNavPanelRegistration`

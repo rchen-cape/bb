@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExperimentalCodeFenceRendererProps } from "@get-bb/plugin-sdk";
@@ -20,12 +21,16 @@ import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import {
   resetPluginSlotStoreForTest,
   setPluginSlotRegistrations,
+  type PluginCodeFenceActionSlot,
   type PluginCodeFenceRendererSlot,
 } from "@/lib/plugin-slots";
 import {
+  buildCodeFenceActionRegistry,
   buildCodeFenceRendererRegistry,
   CodeFenceRendererHost,
   CodeFenceRendererRegistryProvider,
+  EMPTY_CODE_FENCE_ACTION_REGISTRY,
+  type CodeFenceActionRegistry,
   type CodeFenceRendererRegistry,
 } from "./markdown-code-fence-renderers";
 import { MarkdownPreview } from "./markdown-preview";
@@ -79,11 +84,15 @@ function assistantMessage(
   registry: CodeFenceRendererRegistry,
   text: string,
   streaming = false,
+  actions: CodeFenceActionRegistry = EMPTY_CODE_FENCE_ACTION_REGISTRY,
 ) {
   return (
     <MemoryRouter>
       <RouteNavigationProvider>
-        <CodeFenceRendererRegistryProvider registry={registry}>
+        <CodeFenceRendererRegistryProvider
+          registry={registry}
+          actions={actions}
+        >
           <ConversationMessageContent
             role="assistant"
             attachments={null}
@@ -110,6 +119,7 @@ function hostedMarkdown(
 ) {
   return (
     <CodeFenceRendererHost
+      actions={EMPTY_CODE_FENCE_ACTION_REGISTRY}
       registry={registry}
       message={MESSAGE}
       openThreadPanel={null}
@@ -194,7 +204,10 @@ describe("code fence renderers in assistant messages", () => {
     const view = render(
       <MemoryRouter>
         <RouteNavigationProvider>
-          <CodeFenceRendererRegistryProvider registry={registry}>
+          <CodeFenceRendererRegistryProvider
+            registry={registry}
+            actions={EMPTY_CODE_FENCE_ACTION_REGISTRY}
+          >
             <ConversationMessageContent
               role="user"
               attachments={null}
@@ -425,6 +438,185 @@ describe("code fence renderers in assistant messages", () => {
     expect(view.container.textContent).toContain("{ contested }");
     expect(console.warn).toHaveBeenCalledWith(
       '[plugin] code fence language "ui" claimed by multiple plugins (alpha, zeta); rendering BB\'s code block',
+    );
+  });
+});
+
+function ToolbarFence(props: ExperimentalCodeFenceRendererProps) {
+  const { experimental_Actions: Actions } = props;
+  return (
+    <div data-testid="toolbar-fence" data-status={props.status}>
+      <div data-testid="toolbar">
+        <Actions className="toolbar-button" iconClassName="toolbar-icon" />
+      </div>
+    </div>
+  );
+}
+
+function action(
+  run: PluginCodeFenceActionSlot["run"],
+  overrides: Partial<PluginCodeFenceActionSlot> = {},
+): PluginCodeFenceActionSlot {
+  return {
+    id: "save",
+    pluginId: "keeper",
+    generation: 1,
+    languages: ["ui"],
+    title: "Save page",
+    icon: "Zap",
+    run,
+    ...overrides,
+  };
+}
+
+describe("code fence actions", () => {
+  it("shows each plugin's actions for the fence's language in the renderer's toolbar, styled by the renderer", () => {
+    const registry = buildCodeFenceRendererRegistry([
+      slot(ToolbarFence, { languages: ["ui", "app"] }),
+    ]);
+    const actions = buildCodeFenceActionRegistry([
+      action(vi.fn()),
+      action(vi.fn(), { pluginId: "demo", id: "share", title: "Share page" }),
+      action(vi.fn(), { id: "chart", title: "Chart only", languages: ["app"] }),
+    ]);
+    render(assistantMessage(registry, "```ui\n{ a }\n```", false, actions));
+
+    const buttons = within(screen.getByTestId("toolbar")).getAllByRole(
+      "button",
+    );
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(
+      ["Save page", "Share page"],
+    );
+    expect(buttons[0]?.title).toBe("Save page");
+    expect(buttons[0]?.className).toBe("toolbar-button");
+    expect(buttons[0]?.querySelector(".toolbar-icon")).not.toBeNull();
+  });
+
+  it("shows no actions on a fence until it closes, then runs them with that fence", () => {
+    const run = vi.fn();
+    const registry = buildCodeFenceRendererRegistry([slot(ToolbarFence)]);
+    const actions = buildCodeFenceActionRegistry([action(run)]);
+    const view = render(
+      assistantMessage(
+        registry,
+        "```ui\n{ first }\n```\n\n```ui\n{ part",
+        true,
+        actions,
+      ),
+    );
+
+    const [closed, streaming] = screen.getAllByTestId("toolbar-fence");
+    expect(streaming?.getAttribute("data-status")).toBe("streaming");
+    expect(within(streaming!).queryAllByRole("button")).toHaveLength(0);
+    fireEvent.click(within(closed!).getByRole("button", { name: "Save page" }));
+    expect(run).toHaveBeenCalledWith({
+      code: "{ first }",
+      language: "ui",
+      index: 0,
+      message: {
+        id: "msg_a",
+        threadId: "thr_a",
+        turnId: "turn_a",
+        projectId: "proj_a",
+      },
+    });
+
+    view.rerender(
+      assistantMessage(
+        registry,
+        "```ui\n{ first }\n```\n\n```ui\n{ part }\n```",
+        false,
+        actions,
+      ),
+    );
+    const finished = screen.getAllByTestId("toolbar-fence")[1]!;
+    fireEvent.click(within(finished).getByRole("button", { name: "Save page" }));
+    expect(run).toHaveBeenLastCalledWith(
+      expect.objectContaining({ code: "{ part }", index: 1 }),
+    );
+  });
+
+  it("contains an action that throws or rejects and keeps the fence", async () => {
+    const registry = buildCodeFenceRendererRegistry([slot(ToolbarFence)]);
+    const actions = buildCodeFenceActionRegistry([
+      action(
+        () => {
+          throw new Error("sync boom");
+        },
+        { id: "sync", title: "Sync" },
+      ),
+      action(() => Promise.reject(new Error("async boom")), {
+        id: "async",
+        title: "Async",
+      }),
+    ]);
+    render(assistantMessage(registry, "```ui\n{ a }\n```", false, actions));
+
+    fireEvent.click(screen.getByRole("button", { name: "Sync" }));
+    fireEvent.click(screen.getByRole("button", { name: "Async" }));
+    await waitFor(() => {
+      expect(console.warn).toHaveBeenCalledWith(
+        '[plugin:keeper] codeFenceAction "async" failed: async boom',
+      );
+    });
+    expect(console.warn).toHaveBeenCalledWith(
+      '[plugin:keeper] codeFenceAction "sync" failed: sync boom',
+    );
+    expect(screen.getByTestId("toolbar-fence")).toBeTruthy();
+  });
+
+  it("adds another plugin's action to a plugin-rendered fence only, from the slot store", () => {
+    const run = vi.fn();
+    setPluginSlotRegistrations(
+      "viz",
+      makePluginRegistrationSet({
+        codeFenceRenderers: [
+          { id: "viz", languages: ["ui"], component: ToolbarFence },
+        ],
+      }),
+    );
+    setPluginSlotRegistrations(
+      "keeper",
+      makePluginRegistrationSet({
+        codeFenceActions: [
+          { id: "save", languages: ["ui", "ts"], title: "Save page", run },
+        ],
+      }),
+    );
+
+    render(
+      <MemoryRouter>
+        <ThreadTimelineRows
+          threadId="thr_main"
+          projectId="proj_main"
+          timelineRows={[
+            conversationRow({
+              id: "asst_1",
+              role: "assistant",
+              text: "```ui\n{ page }\n```\n\n```ts\nconst b = 1;\n```",
+              threadId: "thr_main",
+              turnId: "turn_top",
+            }),
+          ]}
+          threadRuntimeDisplayStatus="active"
+          workspaceRootPath={undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    const save = within(screen.getByTestId("toolbar")).getByRole("button", {
+      name: "Save page",
+    });
+    expect(screen.getAllByRole("button", { name: "Save page" })).toEqual([
+      save,
+    ]);
+    fireEvent.click(save);
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: "{ page }",
+        language: "ui",
+        message: expect.objectContaining({ id: "asst_1", threadId: "thr_main" }),
+      }),
     );
   });
 });

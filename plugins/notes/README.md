@@ -54,7 +54,19 @@ place and applies regex-driven text decorations to it.
   `.wiki/tags.json`, typing `@` at the start of a line or after a space lists
   Wiki docs, matched by tag, alias, or title, and inserts the doc's tag. Notes
   only reads that file and never imports Wiki code.
-- **CLI:** `bb notes list|read|write|new|mkdir|move|remove|settings|root`.
+- **PR Board `@` completion:** typing `@` also lists the PR Board plugin's
+  PRs, read through PR Board's `pullLinks` RPC (none when PR Board is missing).
+  Picking one inserts a Markdown link to the PR on GitHub. Clicking a link
+  whose URL matches a board PR opens the PR's review page on the PR Board with
+  `useBbNavigate().experimental_toOtherPluginPanel`; any other link opens on
+  GitHub.
+- **Images:** dropping or pasting an image saves it in `assets/` at the top of
+  the notes folder, named `<name>-<sha256 prefix>.<ext>`, and inserts a link
+  relative to the note where it landed. Images the note links to inside the
+  folder, and `http(s)` images, render in place. The panel loads folder images
+  through a one-hour `files.createPreview` lease that it renews. Raster formats
+  up to 10 MB; SVG is refused.
+- **CLI:** `bb notes list|read|write|new|mkdir|move|remove|image|settings|root`.
 
 ## Configuration
 
@@ -103,3 +115,5 @@ the HTML, CSS and JavaScript parsers.
 | `lib/expanded-folders.ts`       | Remembered open folders, pruned and remapped on rename.       |
 | `lib/wiki-tags.ts`              | Wiki `tags.json` parsing and the `wikiTagsFile` path.         |
 | `lib/wiki-completion.ts`        | The `@` completion source and its throttled tag cache.        |
+| `lib/pr-links.ts`               | Reads PR Board's PRs over its `pullLinks` RPC.                |
+| `lib/pr-completion.ts`          | The `@` PR completion, its cache, and PR link clicks.         |

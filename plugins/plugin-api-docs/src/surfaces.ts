@@ -72,6 +72,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "useBbContext",
           "useBbNavigate",
           "BbNavigate.toPluginPanel",
+          "BbNavigate.experimental_toOtherPluginPanel",
           "BbNavigate.experimental_openTerminal",
           "BbNavigate.experimental_openPluginPanelInWindow",
         ],
@@ -270,6 +271,23 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "ExperimentalCodeFenceRendererRegistration",
           "ExperimentalCodeFenceRendererProps",
           "ExperimentalCodeFenceStatus",
+        ],
+        experimental: true,
+      },
+      {
+        id: "code-fence-actions",
+        title: "Code-block buttons",
+        summary:
+          "Add a button to code blocks that a plugin renders live. With this, a plugin can:",
+        bullets: [
+          "Add a button such as Add to Wiki to every closed ```inline-vis page in a reply",
+          "Receive the block's final code, language, and message when the user clicks it",
+          "Share a block's toolbar with other plugins, placed and styled by the block's renderer",
+        ],
+        apiSymbols: [
+          "ExperimentalCodeFenceActionRegistration",
+          "ExperimentalCodeFenceActionContext",
+          "ExperimentalCodeFenceActionsProps",
         ],
         experimental: true,
       },

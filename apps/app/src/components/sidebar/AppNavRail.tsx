@@ -259,12 +259,36 @@ function RailMoreMenu({
   );
 }
 
+const MAX_ATTENTION_BADGE_COUNT = 99;
+
+/** Shows the number of threads that need attention on a corner of a rail button. */
+function RailAttentionBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      aria-hidden="true"
+      data-testid="nav-rail-home-attention-badge"
+      className={cn(
+        "pointer-events-none absolute top-0 -right-1 flex h-4 min-w-4 items-center justify-center",
+        "rounded-full bg-attention px-1 text-[10px] leading-none font-semibold text-black tabular-nums",
+        "ring-2 ring-surface-recessed",
+      )}
+    >
+      {count > MAX_ATTENTION_BADGE_COUNT
+        ? `${MAX_ATTENTION_BADGE_COUNT}+`
+        : count}
+    </span>
+  );
+}
+
 export function AppNavRail({
   isAppMode,
   customize,
+  attentionThreadCount = 0,
 }: {
   isAppMode: boolean;
   customize: NavRailCustomizeState;
+  attentionThreadCount?: number;
 }) {
   const { items, activeItemId } = useSidebarNavigation();
   const moreButtonRef = useRef<HTMLButtonElement>(null);
@@ -336,13 +360,19 @@ export function AppNavRail({
           >
             <PopoverAnchor asChild>
               <RailButton
-                label="Home"
+                label={
+                  attentionThreadCount > 0
+                    ? `Home (${attentionThreadCount} ${attentionThreadCount === 1 ? "thread needs" : "threads need"} attention)`
+                    : "Home"
+                }
                 active={isHomeActive}
+                className="relative"
                 onClick={() => {
                   if (!isHomeActive) void navigate(homeRoutePathRef.current);
                 }}
               >
                 <Icon name="Home" aria-hidden="true" />
+                <RailAttentionBadge count={attentionThreadCount} />
               </RailButton>
             </PopoverAnchor>
             {visible.map((item) => (

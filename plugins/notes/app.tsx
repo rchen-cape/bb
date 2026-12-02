@@ -38,11 +38,15 @@ import {
   type NoteEditor,
   type NoteEditorConfig,
 } from "./lib/note-editor.js";
+import { fileToBase64 } from "./lib/note-images.js";
 import { refreshWikiTags } from "./lib/wiki-completion.js";
+import { openPullOnBoard, refreshPullLinks } from "./lib/pr-completion.js";
 import { NotesSidebar, type DraftKind } from "./components/NotesSidebar.js";
 import { NotesToolbar, type SaveIndicator } from "./components/NotesToolbar.js";
 
 const PANEL_PATH = "notes";
+
+const IMAGE_LEASE_MARGIN_MS = 60_000;
 
 const closingNotes = new Map<string, Promise<SaveState>>();
 
@@ -109,6 +113,9 @@ function NotesPanel({ subPath }: PluginNavPanelProps) {
     null,
   );
   const [pendingDelete, setPendingDelete] = useState<TreeNode | null>(null);
+  const [imageBaseUrl, setImageBaseUrl] = useState<string | null>(null);
+  const imageBaseUrlRef = useRef(imageBaseUrl);
+  imageBaseUrlRef.current = imageBaseUrl;
   const [tree, setTree] = useState<{
     entries: readonly FlatEntry[];
     truncated: boolean;
@@ -207,7 +214,35 @@ function NotesPanel({ subPath }: PluginNavPanelProps) {
 
   useEffect(() => {
     void refreshWikiTags(rpc);
+    void refreshPullLinks(rpc);
   }, [rpc]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const lease = async () => {
+      try {
+        const { baseUrl, expiresAtMs } = await rpc.call("imagePreview", null);
+        if (cancelled) return;
+        setImageBaseUrl(baseUrl);
+        timer = setTimeout(
+          () => void lease(),
+          Math.max(expiresAtMs - Date.now() - IMAGE_LEASE_MARGIN_MS, 5_000),
+        );
+      } catch {
+        if (!cancelled) timer = setTimeout(() => void lease(), 30_000);
+      }
+    };
+    void lease();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [rpc]);
+
+  useEffect(() => {
+    editorRef.current?.setImageBaseUrl(imageBaseUrl);
+  }, [imageBaseUrl, status]);
 
   const reload = useCallback(async () => {
     const editor = editorRef.current;
@@ -259,12 +294,36 @@ function NotesPanel({ subPath }: PluginNavPanelProps) {
           content: file.content,
           config: editorConfigRef.current,
           wikiTags: rpc,
+          pullLinks: rpc,
+          images: {
+            baseUrl: imageBaseUrlRef.current,
+            store: async (image) => {
+              const toastId = toast.loading(`Adding ${image.name}…`);
+              try {
+                const saved = await rpc.call("attachImage", {
+                  notePath: path,
+                  fileName: image.name,
+                  contentBase64: await fileToBase64(image),
+                });
+                return saved.markdown;
+              } finally {
+                toast.dismiss(toastId);
+              }
+            },
+            onError: (error, image) =>
+              toast.error(`Could not add ${image.name}: ${errorText(error)}`),
+          },
           handlers: {
             onChange: () => autosaveRef.current?.edited(),
             onBlur: () => void autosaveRef.current?.flush(),
-            onFocus: () => void refreshWikiTags(rpc),
+            onFocus: () => {
+              void refreshWikiTags(rpc);
+              void refreshPullLinks(rpc);
+            },
             onSave: () => void autosaveRef.current?.flush(),
-            openUrl: (href) => navigateRef.current.openUrl(href),
+            openUrl: (href) =>
+              openPullOnBoard(navigateRef.current, href) ||
+              navigateRef.current.openUrl(href),
             openNote: (target) => {
               const known = entriesRef.current.some(
                 (entry) => entry.kind === "file" && entry.path === target,

@@ -68,6 +68,20 @@ export const Highlight: MarkdownConfig = {
   ],
 };
 
+const DASH = 45;
+
+// A line of only "-" under text starts an empty bullet, not a setext heading.
+// "---" still makes a heading.
+export const LoneDashBullet: MarkdownConfig = {
+  parseBlock: [
+    {
+      name: "LoneDashBullet",
+      endLeaf: (_cx, line) =>
+        line.next === DASH && line.skipSpace(line.pos + 1) === line.text.length,
+    },
+  ],
+};
+
 export interface FrontmatterBounds {
   readonly openTo: number;
   readonly closeFrom: number;
@@ -236,7 +250,7 @@ export function markdownLanguageWith(
     throw new Error("commonmarkLanguage.parser is not a Markdown parser");
   }
   const configured = parser
-    .configure([GFM, Highlight, Frontmatter])
+    .configure([GFM, Highlight, Frontmatter, LoneDashBullet])
     .configure([codeBlockParsers, ...extensions]);
   return new Language(
     commonmarkLanguage.data,
