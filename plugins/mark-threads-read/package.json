@@ -1,0 +1,43 @@
+{
+  "name": "bb-plugin-mark-threads-read",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mark every unread thread that does not wait on you as read, from one button above the thread list.",
+  "engines": {
+    "bb": ">=0.0",
+    "bbPluginSdk": ">=0.6.27"
+  },
+  "bb": {
+    "name": "Mark threads read",
+    "description": "Mark every unread thread that does not wait on you as read, from one button above the thread list.",
+    "branding": {
+      "icon": "CheckCheck"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx",
+    "skills": [
+      "skills"
+    ]
+  },
+  "keywords": [
+    "bb-plugin"
+  ],
+  "scripts": {
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --ignore-pattern node_modules --ignore-pattern dist ."
+  },
+  "dependencies": {
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "workspace:*",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "jsdom": "^29.0.1",
+    "react": "^19.0.0",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "^4.1.1"
+  }
+}
